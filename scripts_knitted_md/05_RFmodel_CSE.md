@@ -1,220 +1,287 @@
-5 RF model full – raw CSE (1st LC lakes paths)
+05 Random forest models of genetic distance (CSE)
 ================
 Norah Saarman
-2026-08-18
+2026-12-10
 
-- [Setup](#setup)
-  - [Directories](#directories)
+- [Overview](#overview)
 - [Inputs](#inputs)
-- [1. Prepare the data](#1-prepare-the-data)
-- [2. Build full Random Forest model](#2-build-full-random-forest-model)
-- [3. Mean-only pruning](#3-mean-only-pruning)
-  - [Compare mean versus median versus
-    mode:](#compare-mean-versus-median-versus-mode)
-  - [PCA of mean env predictor variables, patterns of
-    autocorrelation?](#pca-of-mean-env-predictor-variables-patterns-of-autocorrelation)
-  - [(Optional) Prune more variables after narrowing to mean
-    only?](#optional-prune-more-variables-after-narrowing-to-mean-only)
-  - [(Optional) Scaling CSE](#optional-scaling-cse)
-- [4. Final full model - (Tune random forest with mean
-  variables)](#4-final-full-model---tune-random-forest-with-mean-variables)
-  - [Choose final predictor
-    variables](#choose-final-predictor-variables)
-  - [Full random forest model with raw
-    CSE](#full-random-forest-model-with-raw-cse)
-    - [Load saved (raw CSE) model](#load-saved-raw-cse-model)
-  - [(Optional) Compare full and full tuned models (mean-only
-    predictors)](#optional-compare-full-and-full-tuned-models-mean-only-predictors)
-- [5. Project predicted values from full CSE
-  model](#5-project-predicted-values-from-full-cse-model)
-  - [Build Projection](#build-projection)
+- [Outputs (in `results_dir` unless
+  noted)](#outputs-in-results_dir-unless-noted)
+- [Setup](#setup)
+- [1. Choose the predictor summary: mean, median or
+  mode](#1-choose-the-predictor-summary-mean-median-or-mode)
+- [2. Correlation structure of the mean environmental predictors
+  (PCA)](#2-correlation-structure-of-the-mean-environmental-predictors-pca)
+- [3. Final model](#3-final-model)
+  - [Tune and fit (not run on knit)](#tune-and-fit-not-run-on-knit)
+  - [Load the final model](#load-the-final-model)
+  - [Convergence: OOB error across trees (Supplementary Figure
+    S4)](#convergence-oob-error-across-trees-supplementary-figure-s4)
+- [4. Projected CSE surface](#4-projected-cse-surface)
+  - [Project (not run on knit)](#project-not-run-on-knit)
   - [Plot predicted CSE](#plot-predicted-cse)
-- [6. Scale and plot predicted connectivity (CSE) and
-  SDM](#6-scale-and-plot-predicted-connectivity-cse-and-sdm)
-  - [Scale 0-1, habitat suitability and inverse of predicted
-    connectivity
-    (CSE)](#scale-0-1-habitat-suitability-and-inverse-of-predicted-connectivity-cse)
-  - [Plot scaled predicted CSE and
-    SDM](#plot-scaled-predicted-cse-and-sdm)
-- [7. Variable importance plots](#7-variable-importance-plots)
-  - [Percent Improvement MSE](#percent-improvement-mse)
-  - [Node Purity](#node-purity)
-- [8. PCA pruned variables to explore variable
-  importance](#8-pca-pruned-variables-to-explore-variable-importance)
-  - [Run pruned model](#run-pruned-model)
-  - [Variable importance](#variable-importance)
+- [5. Predicted connectivity and habitat
+  suitability](#5-predicted-connectivity-and-habitat-suitability)
+- [6. Variable importance of the final
+  model](#6-variable-importance-of-the-final-model)
+- [7. Conditional permutation
+  importance](#7-conditional-permutation-importance)
+  - [Compute (not run on knit; install with
+    `install.packages("permimp")`; may take an hour or
+    more)](#compute-not-run-on-knit-install-with-installpackagespermimp-may-take-an-hour-or-more)
+  - [Results](#results)
+- [8. Comparison model with PCA-pruned
+  predictors](#8-comparison-model-with-pca-pruned-predictors)
+- [9. Model without the sampling-density
+  predictor](#9-model-without-the-sampling-density-predictor)
+  - [Fit and project (not run on
+    knit)](#fit-and-project-not-run-on-knit)
+  - [Compare with the final model](#compare-with-the-final-model)
+- [10. Alternative genetic distance: linearized
+  FST](#10-alternative-genetic-distance-linearized-fst)
+  - [Fit and project (not run on
+    knit)](#fit-and-project-not-run-on-knit-1)
+  - [Compare with the CSE model](#compare-with-the-cse-model)
+- [11. Alternative response
+  formulations](#11-alternative-response-formulations)
+  - [Fit and project (not run on
+    knit)](#fit-and-project-not-run-on-knit-2)
+  - [Load and map](#load-and-map)
+- [12. River kernel bandwidth sensitivity (Supplementary Table
+  S5)](#12-river-kernel-bandwidth-sensitivity-supplementary-table-s5)
+- [13. Sampling layout: nearest-neighbour
+  distances](#13-sampling-layout-nearest-neighbour-distances)
 
-RStudio Configuration:  
-- **R version:** R 4.4.0 (Geospatial packages)  
-- **Number of cores:** 4 (up to 32 available)  
-- **Account:** saarman-np  
-- **Partition:** saarman-np (now auto allows multiple simultaneous
-jobs)  
-- **Memory per job:** 100G (cluster limit: 1000G total; avoid exceeding
+RStudio Configuration: - **R version:** R 4.4.0 (Geospatial packages) -
+**Number of cores:** 4 (up to 32 available) - **Account:** saarman-np -
+**Partition:** saarman-np (now auto allows multiple simultaneous jobs) -
+**Memory per job:** 100G (cluster limit: 1000G total; avoid exceeding
 half)
+
+# Overview
+
+All random forest models of pairwise genetic distance (CSE):
+
+1.  Choose the predictor summary (mean, median or mode along least-cost
+    paths)
+2.  Correlation structure of the environmental predictors (PCA)
+3.  Final tuned model, and convergence check
+4.  Projection of predicted CSE across the study area
+5.  Predicted connectivity and habitat suitability maps
+6.  Variable importance
+7.  Conditional permutation importance, accounting for correlated
+    predictors
+8.  Comparison model with PCA-pruned predictors
+9.  Model without the sampling-density predictor
+10. Alternative genetic distance: linearized FST
+11. Alternative response formulations (IBD residuals, CSE per km);
+    spatially evaluated in `07`
+12. River kernel bandwidth sensitivity (Supplementary Table S5)
+13. Sampling layout: nearest-neighbour distances
+
+**Knitting never overwrites results.** Chunks that fit models or write
+files are `eval = FALSE`; the saved results are loaded instead. To
+re-run a step, run that chunk by hand.
+
+# Inputs
+
+- `../input/Gff_cse_envCostPaths.csv` - model input from `04`: CSE, path
+  length (`pix_dist`) and environmental summaries along each least-cost
+  path
+- `data_dir/processed/env_stack.grd` - environmental stack for
+  projection, from `04`
+- `data_dir/processed/LC_paths.shp` - least-cost paths, from `03` (river
+  sensitivity only)
+- `data_dir/processed/river_kernel_density_{1,2,3,5,10}km.tif` - from
+  `02` (river sensitivity only)
+- `data_dir/FAO_fuscipes_2001.tif`, `data_dir/SDM_2018update.tif` -
+  habitat suitability
+- `data_dir/raw/ne_10m_lakes.shp` - lakes, for maps
+- `../input/Gff_FST_linearized.csv` - linearized FST for the modelled
+  pairs, from `01` (section 10 only)
+
+# Outputs (in `results_dir` unless noted)
+
+- `rf_mean_full_tuned.rds` - **final model**
+- `fullRF_CSE.tif` - **projected CSE surface** (sampling density held at
+  its mean)
+- `conditional_importance.csv` - conditional and unconditional
+  permutation importance of the final model
+- `rf_mean_pcapruned_tuned.rds` - PCA-pruned comparison model
+- `rf_nosamp_tuned.rds`, `fullRF_CSE_nosamp.tif` - model and surface
+  without sampling density
+- `rf_fstlin_tuned.rds`, `fullRF_FSTlin.tif` - model and surface with
+  linearized FST as the response
+- `rf_residuals.rds`, `fullRF_residuals.tif` - IBD-residual model and
+  surface
+- `rf_rate.rds`, `fullRF_rate.tif` - CSE-per-km model and surface
+- `river_kernel_sensitivity.csv` - Table S5
+- `../data/final_CSE_table.csv` - the 1,091 CSE values used in all
+  models
 
 # Setup
 
 ``` r
-# load only required packages
 library(randomForest)
-library(doParallel)
 library(raster)
-library(sf)
-library(viridis)
-library(dplyr)
 library(terra)
 library(sf)
-library(classInt)
-library(raster)
-library(RColorBrewer)
+library(dplyr)
+library(tibble)
+library(readr)
 library(ggplot2)
-library(factoextra)   # for nice PCA plots
-library(ggpubr)
+library(viridis)
 ```
 
-## Directories
-
 ``` r
-# base directories
-data_dir  <- "/uufs/chpc.utah.edu/common/home/saarman-group1/uganda-tsetse-LG/data"
-input_dir <- "../input"
+# directories
+data_dir    <- "/uufs/chpc.utah.edu/common/home/saarman-group1/uganda-tsetse-LG/data"
+input_dir   <- "../input"
 results_dir <- "/uufs/chpc.utah.edu/common/home/saarman-group1/uganda-tsetse-LG/results"
 
-# read the combined CSE + coords table + pix_dist + Env variables
-V.table <- read.csv(file.path(input_dir, "Gff_cse_envCostPaths.csv"),
-                    header = TRUE)
-# This was added only after completing LOPOCV...
-# Filter out western outlier "50-KB" 
-V.table <- V.table %>%
-  filter(Var1 != "50-KB", Var2 != "50-KB")
+# model input; 50-KB is excluded from all analyses (see input/README.md)
+V.table_full <- read.csv(file.path(input_dir, "Gff_cse_envCostPaths.csv"))
+V.table <- V.table_full %>%
+  filter(Var1 != "50-KB", Var2 != "50-KB") %>%
+  mutate(id = paste(Var1, Var2, sep = "_"))
 
-library(dplyr)
-library(readr)
-
-# read full pairwise table used downstream
-cse_raw <- read_csv("../input/Gff_cse_envCostPaths.csv")
+table(V.table$Pop1_cluster)                    # 595 north, 496 south
 ```
 
-    ## Rows: 1123 Columns: 82
-    ## ── Column specification ────────────────────────────────────────────────────────
-    ## Delimiter: ","
-    ## chr  (4): Var1, Var2, Pop1_cluster, Pop2_cluster
-    ## dbl (78): CSEdistance, lat1, long1, lat2, long2, pix_dist, BIO1_mean, BIO2_m...
     ## 
-    ## ℹ Use `spec()` to retrieve the full column specification for this data.
-    ## ℹ Specify the column types or set `show_col_types = FALSE` to quiet this message.
+    ## north south 
+    ##   595   496
 
 ``` r
-# final CSE table used in modeling
-cse_final <- cse_raw %>%
-  filter(Var1 != "50-KB", Var2 != "50-KB") %>%
-  filter(Pop1_cluster == Pop2_cluster) %>%
-  transmute(
-    site1    = Var1,
-    site2    = Var2,
-    CSE      = CSEdistance,
-    lat1     = lat1,
-    long1    = long1,
-    lat2     = lat2,
-    long2    = long2,
-    cluster1 = Pop1_cluster,
-    cluster2 = Pop2_cluster
-  ) %>%
-  arrange(cluster1, site1, site2)
+length(unique(c(V.table$Var1, V.table$Var2)))  # 67 sites
+```
 
-write_csv(cse_final, "../data/final_CSE_table.csv")
+    ## [1] 67
 
+``` r
+# Sampling density is held at this value when projecting, so it does not
+# shape the maps directly. It is the mean of samp_20km_mean over all 1,123
+# pairs in the input table (including 50-KB); fixed here so that projections
+# match the published surfaces.
+samp_mean <- 1.027064e-11
 
-# define coordinate reference system
-crs_geo <- 4326     # EPSG code for WGS84
-
-# simple mode helper
-get_mode <- function(x) {
-  ux <- unique(x[!is.na(x)])
-  ux[ which.max(tabulate(match(x, ux))) ]
+# save an R object only if the file does not exist yet (never overwrite results)
+save_new <- function(object, file) {
+  if (file.exists(file)) stop("Exists, not overwritten: ", file, call. = FALSE)
+  saveRDS(object, file)
 }
 
-# setup running in parallel
-cl <- makeCluster(4)
-registerDoParallel(cl)
-clusterExport(cl, "get_mode")
-```
-
-# Inputs
-
-- `../input/Gff_cse_envCostPaths.csv` - Combined CSE table with
-  coordinates (long1, lat1, long2, lat2), pix_dist = geographic distance
-  in sum of pixels, and mean, median, mode of each Env parameter
-
-# 1. Prepare the data
-
-``` r
-# Assign input, checking for any rows with NA
-sum(!complete.cases(V.table))  # should return 0
-```
-
-    ## [1] 0
-
-``` r
-rf_data <- na.omit(V.table)    # should omit zero rows
-
-# Confirm that CSEdistance is numeric
-rf_data$CSEdistance <- as.numeric(rf_data$CSEdistance)
-
-# Select variables: all predictors (mean, median, mode)  
-predictor_vars <- c("pix_dist",                      # geo dist
-  paste0("BIO", 1:7, "_mean"),                       # mean 
-  paste0("BIO", 8:11, "S_mean"),                     # mean
-  paste0("BIO", 12:15, "_mean"),                     # mean
-  paste0("BIO", 16:19, "S_mean"),                    # mean
-  "alt_mean", "slope_mean", "riv_3km_mean",          # mean
-  "samp_20km_mean", "lakes_mean",                    # mean
-  paste0("BIO", 1:7, "_median"),                     # median
-  paste0("BIO", 8:11, "S_median"),                   # median
-  paste0("BIO", 12:15, "_median"),                   # median
-  paste0("BIO", 16:19, "S_median"),                  # median
-  "alt_median", "slope_median", "riv_3km_median",    # median
-  "samp_20km_median", "lakes_median",                # median
-  paste0("BIO", 1:7, "_mode"),                       # mode
-  paste0("BIO", 8:11, "S_mode"),                     # mode
-  paste0("BIO", 12:15, "_mode"),                     # mode
-  paste0("BIO", 16:19, "S_mode"),                    # mode
-  "alt_mode", "slope_mode", "riv_3km_mode",          # mode
-  "samp_20km_mode", "lakes_mode"                     # mode
+# final predictors: mean of each layer along the path, plus path length
+final_vars <- c(
+  paste0("BIO", 1:7, "_mean"), paste0("BIO", 8:11, "S_mean"),
+  paste0("BIO", 12:15, "_mean"), paste0("BIO", 16:19, "S_mean"),
+  "slope_mean", "alt_mean", "lakes_mean", "riv_3km_mean", "samp_20km_mean",
+  "pix_dist"
 )
 
+# model table with "_mean" dropped from names, to match raster layer names
+make_model_data <- function(response, vars = final_vars) {
+  d <- data.frame(y = response, V.table[, vars])
+  names(d) <- gsub("_mean$", "", names(d))
+  d
+}
 
-# subset predictors that we want to use
-rf_data <- rf_data[, c("CSEdistance", predictor_vars)]
-
-g <- lm(rf_data$CSEdistance~rf_data$pix_dist)
-plot(rf_data$pix_dist, rf_data$CSEdistance)
-abline(g)
-```
-
-![](../figures/knitted_mds/prep-1.png)<!-- -->
-
-``` r
-# Extract groups of variables by suffix
-mean_vars   <- grep("_mean$", names(rf_data), value = TRUE)
-median_vars <- grep("_median$", names(rf_data), value = TRUE)
-mode_vars   <- grep("_mode$", names(rf_data), value = TRUE)
-```
-
-# 2. Build full Random Forest model
-
-``` r
-# Build full RF model
-set.seed(1234)  # ensures reproducibility
-rf_full <- randomForest(
-  CSEdistance ~ .,
-  data = rf_data,
-  importance = TRUE,
-  ntree = 500
+# plot labels for predictors
+label_map <- c(
+  BIO1   = "Annual Mean Temperature (BIO1)",
+  BIO2   = "Mean Diurnal Temp Range (BIO2)",
+  BIO3   = "Isothermality (BIO3)",
+  BIO4   = "Temperature Seasonality (BIO4)",
+  BIO5   = "Max Temp of Warmest Month (BIO5)",
+  BIO6   = "Min Temp of Coldest Month (BIO6)",
+  BIO7   = "Temperature Annual Range (BIO7)",
+  BIO8S  = "Mean Temp of Wettest Season (BIO8S)",
+  BIO9S  = "Mean Temp of Driest Season (BIO9S)",
+  BIO10S = "Mean Temp of Warmest Season (BIO10S)",
+  BIO11S = "Mean Temp of Coldest Season (BIO11S)",
+  BIO12  = "Annual Precipitation (BIO12)",
+  BIO13  = "Precipitation of Wettest Month (BIO13)",
+  BIO14  = "Precipitation of Driest Month (BIO14)",
+  BIO15  = "Precipitation Seasonality (BIO15)",
+  BIO16S = "Precipitation of Wettest Season (BIO16S)",
+  BIO17S = "Precipitation of Driest Season (BIO17S)",
+  BIO18S = "Precipitation of Warmest Season (BIO18S)",
+  BIO19S = "Precipitation of Coldest Season (BIO19S)",
+  slope  = "Slope",
+  alt    = "Altitude",
+  lakes  = "Lake Presence/Absence",
+  riv_3km = "River Kernel Density (3 km bandwidth)",
+  samp_20km = "Sampling Density (20 km bandwidth)",
+  pix_dist = "Geographic Distance (km)"
 )
 
-print(rf_full)
+# dot plot of importance (type 1 = %IncMSE, type 2 = node purity)
+plot_importance <- function(model, type = 1, title = "Variable importance") {
+  imp <- importance(model, type = type) %>%
+    as.data.frame() %>%
+    rownames_to_column("variable")
+  names(imp)[2] <- "value"
+  imp$variable <- factor(imp$variable, levels = imp$variable[order(imp$value)])
+  ggplot(imp, aes(x = variable, y = value)) +
+    geom_point(size = 3) +
+    coord_flip() +
+    scale_x_discrete(labels = label_map) +
+    labs(x = NULL, y = ifelse(type == 1, "%IncMSE", "Increase in Node Purity"),
+         title = title) +
+    theme_minimal()
+}
+
+# lakes and country outlines for maps
+lakes_sf <- st_make_valid(st_read(file.path(data_dir, "raw/ne_10m_lakes.shp"), quiet = TRUE))
+africa   <- rnaturalearth::ne_countries(continent = "Africa", scale = "medium", returnclass = "sf")
+add_outlines <- function(r, lake_col = "black", lwd = 0.25) {
+  ext <- st_as_sfc(st_bbox(r))
+  st_crs(ext) <- st_crs(r)
+  plot(st_geometry(st_intersection(st_transform(lakes_sf, st_crs(r)), ext)),
+       col = lake_col, border = NA, add = TRUE)
+  plot(st_geometry(st_intersection(africa, ext)), border = "black", lwd = lwd, add = TRUE)
+}
+```
+
+Save the 1,091 CSE values used in all models (written only if the file
+does not exist yet).
+
+``` r
+final_cse_file <- "../data/final_CSE_table.csv"
+if (!file.exists(final_cse_file)) {
+  V.table %>%
+    filter(Pop1_cluster == Pop2_cluster) %>%
+    transmute(site1 = Var1, site2 = Var2, CSE = CSEdistance,
+              lat1, long1, lat2, long2,
+              cluster1 = Pop1_cluster, cluster2 = Pop2_cluster) %>%
+    arrange(cluster1, site1, site2) %>%
+    write_csv(final_cse_file)
+}
+```
+
+# 1. Choose the predictor summary: mean, median or mode
+
+Fast; runs on knit. Each model includes geographic distance.
+
+``` r
+mean_vars   <- grep("_mean$",   names(V.table), value = TRUE)
+median_vars <- grep("_median$", names(V.table), value = TRUE)
+mode_vars   <- grep("_mode$",   names(V.table), value = TRUE)
+
+rf_data <- V.table[, c("CSEdistance", "pix_dist", mean_vars, median_vars, mode_vars)]
+stopifnot(sum(!complete.cases(rf_data)) == 0)
+
+plot(rf_data$pix_dist, rf_data$CSEdistance, xlab = "Path length (pixels)", ylab = "CSE")
+abline(lm(CSEdistance ~ pix_dist, data = rf_data))
+```
+
+![](../figures/knitted_mds/05-mean-v-median-v-mode-1.png)<!-- -->
+
+``` r
+# all three summaries together
+set.seed(1234)
+rf_all <- randomForest(CSEdistance ~ ., data = rf_data, importance = TRUE, ntree = 500)
+print(rf_all)
 ```
 
     ## 
@@ -228,129 +295,31 @@ print(rf_full)
     ##                     % Var explained: 86.2
 
 ``` r
-importance(rf_full)
+# each summary on its own
+set.seed(123438972)
+rf_mean   <- randomForest(CSEdistance ~ ., data = rf_data[, c("CSEdistance", "pix_dist", mean_vars)],   ntree = 500, importance = TRUE)
+rf_median <- randomForest(CSEdistance ~ ., data = rf_data[, c("CSEdistance", "pix_dist", median_vars)], ntree = 500, importance = TRUE)
+rf_mode   <- randomForest(CSEdistance ~ ., data = rf_data[, c("CSEdistance", "pix_dist", mode_vars)],   ntree = 500, importance = TRUE)
+
+# % variance explained
+c(all = rf_all$rsq[500], mean = rf_mean$rsq[500],
+  median = rf_median$rsq[500], mode = rf_mode$rsq[500]) * 100
 ```
 
-    ##                     %IncMSE IncNodePurity
-    ## pix_dist         58.3012131  3.0935298531
-    ## BIO1_mean         9.0020495  0.0301285131
-    ## BIO2_mean         6.4098370  0.0473834223
-    ## BIO3_mean        13.6026451  0.2721208278
-    ## BIO4_mean        10.2607730  0.0613038622
-    ## BIO5_mean        10.4818330  0.0291173353
-    ## BIO6_mean        11.8583425  0.1575919110
-    ## BIO7_mean        10.7247498  0.0484384046
-    ## BIO8S_mean        9.1198968  0.0389941449
-    ## BIO9S_mean        9.1545944  0.0757165381
-    ## BIO10S_mean      10.5581937  0.0348492182
-    ## BIO11S_mean      12.6650592  0.0999023193
-    ## BIO12_mean       10.2105738  0.0420781559
-    ## BIO13_mean       10.3447647  0.0557322008
-    ## BIO14_mean        8.6877132  0.1224180146
-    ## BIO15_mean        9.2166452  0.0942930637
-    ## BIO16S_mean       9.3860539  0.0266651745
-    ## BIO17S_mean       5.5162695  0.0419393147
-    ## BIO18S_mean       5.1426282  0.0318266777
-    ## BIO19S_mean       9.4523005  0.0313136617
-    ## alt_mean          9.6483998  0.0391622442
-    ## slope_mean       10.8249810  0.0391778902
-    ## riv_3km_mean     13.2872838  0.0527211941
-    ## samp_20km_mean   19.3440414  1.0712456972
-    ## lakes_mean        7.4531090  0.0780686943
-    ## BIO1_median       9.1525088  0.0410832893
-    ## BIO2_median       9.3369590  0.0473558188
-    ## BIO3_median      14.0929216  0.0892901654
-    ## BIO4_median      10.1173720  0.0507536064
-    ## BIO5_median       9.6663029  0.0497769331
-    ## BIO6_median      12.7588988  0.2462962100
-    ## BIO7_median      10.6655843  0.0495553419
-    ## BIO8S_median      9.9223161  0.0337600533
-    ## BIO9S_median      9.9244398  0.0804881296
-    ## BIO10S_median     9.5509941  0.0373292693
-    ## BIO11S_median    10.8215075  0.0844560970
-    ## BIO12_median     10.1568111  0.0327408721
-    ## BIO13_median     11.7315217  0.0719496005
-    ## BIO14_median      4.7695670  0.0209310192
-    ## BIO15_median     13.4686933  0.0706187410
-    ## BIO16S_median     8.9510772  0.0425605141
-    ## BIO17S_median    10.9025714  0.0276578250
-    ## BIO18S_median     7.7717184  0.0224679158
-    ## BIO19S_median     9.2931810  0.0334663036
-    ## alt_median       11.5067482  0.0603982245
-    ## slope_median     10.2245463  0.0471151689
-    ## riv_3km_median    7.1750996  0.0521492669
-    ## samp_20km_median 15.8059008  0.5984020935
-    ## lakes_median     -0.8027164  0.0002072142
-    ## BIO1_mode        11.2642008  0.0261941733
-    ## BIO2_mode        10.0272409  0.0582292777
-    ## BIO3_mode        13.2646204  0.0893638675
-    ## BIO4_mode        11.8018707  0.0319873963
-    ## BIO5_mode         8.5177924  0.0239607111
-    ## BIO6_mode         7.8889344  0.0905625124
-    ## BIO7_mode         9.7704289  0.0303038567
-    ## BIO8S_mode        7.5655875  0.0213594257
-    ## BIO9S_mode        9.0357805  0.0330665378
-    ## BIO10S_mode      12.3764817  0.0458989549
-    ## BIO11S_mode      10.8438312  0.0548054849
-    ## BIO12_mode        8.8893019  0.0300983290
-    ## BIO13_mode        9.4327509  0.0315015252
-    ## BIO14_mode        9.4888215  0.0268860615
-    ## BIO15_mode        9.1871791  0.1212897856
-    ## BIO16S_mode       8.6535206  0.0262811613
-    ## BIO17S_mode       7.9266488  0.0311551856
-    ## BIO18S_mode       8.6996598  0.0221932434
-    ## BIO19S_mode      10.2959906  0.0395754563
-    ## alt_mode          9.2601975  0.0278142951
-    ## slope_mode        8.3837670  0.0458055496
-    ## riv_3km_mode      7.3381090  0.0527243831
-    ## samp_20km_mode   11.6645843  0.2253255309
-    ## lakes_mode       -1.0010015  0.0000351668
+    ##      all     mean   median     mode 
+    ## 86.19984 85.52060 84.86890 84.51402
 
-# 3. Mean-only pruning
+The mean along least-cost paths performs best; adding medians and modes
+does not improve the model and increases the risk of overfitting. The
+final model uses means only.
 
-## Compare mean versus median versus mode:
-
-Note: Marked eval = FALSE to avoid re-running on knit
+# 2. Correlation structure of the mean environmental predictors (PCA)
 
 ``` r
-# Extract groups of variables by suffix
-mean_vars   <- grep("_mean$", names(rf_data), value = TRUE)
-median_vars <- grep("_median$", names(rf_data), value = TRUE)
-mode_vars   <- grep("_mode$", names(rf_data), value = TRUE)
+env_means <- V.table[, mean_vars]
+colnames(env_means) <- gsub("_mean$", "", colnames(env_means))
 
-# Always include geographic distance
-common_var <- "pix_dist"
-
-# Build and run each model
-set.seed(123438972)  # ensures reproducibility
-rf_mean <- randomForest(CSEdistance ~ ., data = rf_data[, c("CSEdistance", common_var, mean_vars)], ntree = 500, importance = TRUE)
-rf_median <- randomForest(CSEdistance ~ ., data = rf_data[, c("CSEdistance", common_var, median_vars)], ntree = 500, importance = TRUE)
-rf_mode <- randomForest(CSEdistance ~ ., data = rf_data[, c("CSEdistance", common_var, mode_vars)], ntree = 500, importance = TRUE)
-
-# Compare performance
-c(mean = rf_mean$rsq[500] * 100,
-  median = rf_median$rsq[500] * 100,
-  mode = rf_mode$rsq[500] * 100)
-```
-
-    ##     mean   median     mode 
-    ## 85.52060 84.86890 84.51402
-
-Including mean of env variable along least cost paths performs the best,
-adding median and mode does not greatly improve the model and increases
-risks of over fitting…
-
-## PCA of mean env predictor variables, patterns of autocorrelation?
-
-``` r
-# subset and rename variables before PCA
-rf_subset <- rf_data[mean_vars]
-colnames(rf_subset) <- gsub("_mean$", "", colnames(rf_subset))
-
-# Run PCA
-pca_res <- prcomp(rf_subset, scale. = TRUE)
-
-# Quick summary of variance explained
+pca_res <- prcomp(env_means, scale. = TRUE)
 summary(pca_res)
 ```
 
@@ -373,209 +342,68 @@ summary(pca_res)
     ## Cumulative Proportion  1.000000 1.0000000 1.000e+00
 
 ``` r
-# Scree plot of variance explained
-ve <- (pca_res$sdev^2) / sum(pca_res$sdev^2)
-cumve <- cumsum(ve)
-df_ve <- data.frame(PC = seq_along(ve), Var = ve*100, Cum = cumve*100)
-ggplot(df_ve, aes(PC, Var)) +
+# scree plot
+ve <- 100 * pca_res$sdev^2 / sum(pca_res$sdev^2)
+ggplot(data.frame(PC = seq_along(ve), Var = ve), aes(PC, Var)) +
   geom_line() + geom_point() +
   geom_text(aes(label = sprintf("%.1f", Var)), vjust = -0.6, size = 3) +
   labs(x = "Principal component", y = "Variance explained (%)") +
   theme_classic()
 ```
 
-![](../figures/knitted_mds/pca-env-vars-1.png)<!-- -->
+![](../figures/knitted_mds/05-pca-env-vars-1.png)<!-- -->
 
 ``` r
-# PCA biplot with individuals (rows) and variables (arrows)
-fviz_pca_biplot(pca_res,
-                repel = TRUE, # avoid text overlap
-                col.var = "steelblue", # variables
-                col.ind = "gray30"    # individuals
-)
-```
-
-![](../figures/knitted_mds/pca-env-vars-2.png)<!-- -->
-
-``` r
-# PCA variables plot (correlation circle)
-load <- as.data.frame(pca_res$rotation[, 1:2])
-load$var <- rownames(load)
-
-# circle helper
-circle <- data.frame(
-  x = cos(seq(0, 2*pi, length.out = 200)),
-  y = sin(seq(0, 2*pi, length.out = 200))
-)
-
+# variable loadings on PC1 and PC2 (correlation circle)
+load <- as.data.frame(pca_res$rotation[, 1:2] %*% diag(pca_res$sdev[1:2]))
+names(load) <- c("PC1", "PC2")
+load$var <- rownames(pca_res$rotation)
+circle <- data.frame(x = cos(seq(0, 2 * pi, length.out = 200)),
+                     y = sin(seq(0, 2 * pi, length.out = 200)))
 ggplot() +
   geom_path(data = circle, aes(x, y), linewidth = 0.3) +
   geom_segment(data = load, aes(x = 0, y = 0, xend = PC1, yend = PC2),
                arrow = arrow(length = unit(0.15, "cm")), linewidth = 0.3) +
-  geom_text(data = load, aes(PC1, PC2, label = var),
-            hjust = 0.5, vjust = -0.5, size = 3) +
-  coord_equal(xlim = c(-1,1), ylim = c(-1,1)) +
-  labs(x = "PC1", y = "PC2") +
+  geom_text(data = load, aes(PC1, PC2, label = var), vjust = -0.5, size = 3) +
+  coord_equal(xlim = c(-1, 1), ylim = c(-1, 1)) +
+  labs(x = sprintf("PC1 (%.1f%%)", ve[1]), y = sprintf("PC2 (%.1f%%)", ve[2])) +
   theme_classic()
 ```
 
-![](../figures/knitted_mds/pca-env-vars-3.png)<!-- -->
+![](../figures/knitted_mds/05-pca-env-vars-2.png)<!-- --> Many
+predictors are strongly correlated. All are retained in the final model.
+Section 7 accounts for the correlations with conditional permutation
+importance; section 8 fits a comparison model with a PCA-pruned subset.
+
+# 3. Final model
+
+## Tune and fit (not run on knit)
+
+`tuneRF` chooses `mtry` by out-of-bag error and returns the best model.
 
 ``` r
-fviz_pca_var(pca_res,
-             col.var = "contrib", # color by contribution
-             gradient.cols = c("gray70", "steelblue", "darkblue"),
-             repel = TRUE
-)
-```
+rf_mean_data <- make_model_data(V.table$CSEdistance)
 
-![](../figures/knitted_mds/pca-env-vars-4.png)<!-- -->
-
-## (Optional) Prune more variables after narrowing to mean only?
-
-``` r
-# Plot variable importance
-par(mar = c(5, 10, 2, 2))  # bottom, left, top, right
-varImpPlot(rf_mean, main = "Mean Model Importance",cex = 0.6, pch = 19)
-
-# Rank variables by %IncMSE (from tuned model)
-imp <- importance(rf_mean)[, "%IncMSE"]
-imp <- sort(imp, decreasing = TRUE)
-
-# Multiple runs with N top predictors
-# Store results
-prune_results <- list()
-n_list <- c(5:length(imp))
-
-for (n in n_list) {
-  top_vars <- names(imp)[1:n]
-  formula_n <- as.formula(paste("CSEdistance ~", paste(top_vars, collapse = " + ")))
-  
-  set.seed(1234783645)
-  rf_n <- randomForest(
-    formula = formula_n,
-    data = rf_data,
-    ntree = 500,
-    importance = TRUE
-  )
-  
-  prune_results[[paste0("Top", n)]] <- rf_n
-}
-
-sapply(prune_results, function(mod) {
-  c(OOB_MSE = mod$mse[500], VarExpl = mod$rsq[500] * 100)
-})
-```
-
-% Variance Explained increases rapidly up to around 18 variables, after
-which it plateaus.
-
-OOB MSE decreases quickly early on, with minimal gains beyond the top
-~18 predictors.
-
-However, there are not too many more than 18 total, and many of the env
-variables have similar node purity, so given the special nature of the
-top 2 (geo dist and sampling density), I will leave all mean env
-variables.
-
-## (Optional) Scaling CSE
-
-Note: I did also try scaling CSE before runnning RF as a different idea,
-but performance of the full model did not improve, so no need to scale
-CSE before modeling.
-
-# 4. Final full model - (Tune random forest with mean variables)
-
-## Choose final predictor variables
-
-``` r
-# Load data
-V.table_full <- read.csv(file.path(input_dir, "Gff_cse_envCostPaths.csv"))
-
-# estimate mean sampling density
-mean(V.table_full$samp_20km_mean, na.rm = TRUE)
-```
-
-    ## [1] 1.027064e-11
-
-``` r
-# Filter out western outlier "50-KB" 
-V.table <- V.table_full %>%
-  filter(Var1 != "50-KB", Var2 != "50-KB")
-
-# Filter for within-cluster pairs AND geographic distance <= 100 km
-#V.table <- V.table_full %>%
-#  filter(Pop1_cluster == Pop2_cluster) %>%
-#  filter(pix_dist <= 100)
-
-# Create unique ID after filtering
-V.table$id <- paste(V.table$Var1, V.table$Var2, sep = "_")
-
-# Define site list
-sites <- sort(unique(c(V.table$Var1, V.table$Var2)))
-
-# How many rows of data for each?
-table(V.table$Pop1_cluster)
-```
-
-    ## 
-    ## north south 
-    ##   595   496
-
-``` r
-# How many unique sites?
-length(sites)
-```
-
-    ## [1] 67
-
-``` r
-# Choose predictors for RF model (adjust names if necessary)
-predictor_vars <- c("BIO1_mean","BIO2_mean","BIO3_mean","BIO4_mean", "BIO5_mean","BIO6_mean","BIO7_mean", "BIO8S_mean", "BIO9S_mean","BIO10S_mean", "BIO11S_mean","BIO12_mean", "BIO13_mean","BIO14_mean","BIO15_mean","BIO16S_mean","BIO17S_mean", "BIO18S_mean","BIO19S_mean","slope_mean","alt_mean", "lakes_mean","riv_3km_mean", "samp_20km_mean","pix_dist")
-
-# Filter to modeling-relevant columns only
-rf_mean_data <- V.table[, c("CSEdistance", predictor_vars)]
-
-# Rename predictors by removing "_mean" for later projections
-names(rf_mean_data) <- gsub("_mean$", "", names(rf_mean_data))
-```
-
-## Full random forest model with raw CSE
-
-``` r
-# Tune mtry (number of variables tried at each split)
 set.seed(92834567)
 rf_mean_full_tuned <- tuneRF(
-  x = rf_mean_data[, -1],   # exclude response variable
-  y = rf_mean_data$CSEdistance,
+  x = rf_mean_data[, -1],
+  y = rf_mean_data$y,
   ntreeTry = 500,
-  stepFactor = 1.5,         # factor by which mtry is increased/decreased
-  improve = 0.01,           # minimum improvement to continue search
-  trace = TRUE,             # print progress
-  plot = TRUE,              # plot OOB error vs mtry
-  doBest = TRUE,             # return the model with lowest OOB error
+  stepFactor = 1.5,
+  improve = 0.01,
+  trace = TRUE,
+  plot = TRUE,
+  doBest = TRUE,
   importance = TRUE
 )
-
-print(rf_mean_full_tuned)
-importance(rf_mean_full_tuned)
-varImpPlot(rf_mean_full_tuned)
-
-# Save the tuned random forest model to disk
-saveRDS(rf_mean_full_tuned, file = file.path(results_dir, "rf_mean_full_tuned.rds"))
+save_new(rf_mean_full_tuned, file.path(results_dir, "rf_mean_full_tuned.rds"))
 ```
 
-FYI: Later, to load the model back into R:
-`rf_mean_full_tuned <- readRDS(file.path(results_dir, "rf_mean_full_tuned.rds"))`
-
-### Load saved (raw CSE) model
+## Load the final model
 
 ``` r
-# load saved model
-rf_full <- readRDS(file.path(results_dir, "rf_mean_full_tuned.rds"))
-
-#double check they look correct
-print(rf_full)
+rf_final <- readRDS(file.path(results_dir, "rf_mean_full_tuned.rds"))
+print(rf_final)
 ```
 
     ## 
@@ -588,470 +416,259 @@ print(rf_full)
     ##           Mean of squared residuals: 0.001159808
     ##                     % Var explained: 85.7
 
+## Convergence: OOB error across trees (Supplementary Figure S4)
+
 ``` r
-print(rf_full$importance)
+c(ntree = rf_final$ntree, mtry = rf_final$mtry)
 ```
 
-    ##                %IncMSE IncNodePurity
-    ## BIO1      0.0001632526    0.08260644
-    ## BIO2      0.0003014225    0.13417148
-    ## BIO3      0.0015371814    0.49594070
-    ## BIO4      0.0002384781    0.14142361
-    ## BIO5      0.0001917286    0.09686819
-    ## BIO6      0.0005759119    0.28761449
-    ## BIO7      0.0002275212    0.12205648
-    ## BIO8S     0.0002500370    0.11071230
-    ## BIO9S     0.0003935809    0.16430456
-    ## BIO10S    0.0001925266    0.08892864
-    ## BIO11S    0.0004299928    0.18474855
-    ## BIO12     0.0001587739    0.08642528
-    ## BIO13     0.0003142826    0.16883174
-    ## BIO14     0.0005473538    0.26422377
-    ## BIO15     0.0003653509    0.18748348
-    ## BIO16S    0.0001619166    0.08259274
-    ## BIO17S    0.0003270565    0.11029099
-    ## BIO18S    0.0002432277    0.07294360
-    ## BIO19S    0.0002768421    0.09772391
-    ## slope     0.0001573800    0.10049135
-    ## alt       0.0002650561    0.10772336
-    ## lakes     0.0002521603    0.10792335
-    ## riv_3km   0.0001432166    0.12710960
-    ## samp_20km 0.0015702706    1.28875961
-    ## pix_dist  0.0074908937    4.07276605
-
-## (Optional) Compare full and full tuned models (mean-only predictors)
-
-Note: eval = FALSE to avoid re-running on knit
+    ## ntree  mtry 
+    ##   500    12
 
 ``` r
-# Build full RF model
-set.seed(10981234)  # ensures reproducibility
-rf_mean_full <- randomForest(
-  CSEdistance ~ .,
-  data = rf_mean_data,
-  importance = TRUE,
-  ntree = 500
-)
-
-print(rf_mean_full)
-importance(rf_mean_full)
-
-print(rf_mean_full_tuned)
-importance(rf_mean_full_tuned)
-
-data.frame(
-  Model = c("Full (default mtry)", paste("Tuned (mtry = ",rf_mean_full_tuned$mtry,")")),
-  MSE = c(rf_mean_full$mse[rf_mean_full$ntree], rf_mean_full_tuned$mse[rf_mean_full_tuned$ntree]),
-  Rsq = c(rf_mean_full$rsq[rf_mean_full$ntree], rf_mean_full_tuned$rsq[rf_mean_full_tuned$ntree])
-)
-
-# pad names to trick varImpPlot
-rownames(rf_mean_full$importance) <- paste0("  ", rownames(rf_mean_full$importance), "  ")
-rownames(rf_mean_full_tuned$importance) <- paste0("  ", rownames(rf_mean_full_tuned$importance), "  ")
-
-# plot with varImpPlot
-par(mar = c(5, 30, 2,2))  # bottom, left, top, right
-varImpPlot(rf_mean_full, main = "Full Model Importance",cex = 0.6, pch = 19)
-varImpPlot(rf_mean_full_tuned, main = "Tuned Full Model Importance",cex = 0.6, pch = 19)
+plot(rf_final$mse, type = "l", xlab = "Number of Trees", ylab = "OOB MSE")
 ```
 
-Results from optional comparison: The tuned model performs slightly
-better, but the gain may not be meaningful… however, it does confirm
-that the model is stable and that the mean-only predictors carry strong
-signal.
-
-Top 18 mean-based predictors retain nearly all the explanatory power of
-the original full model with 42 predictors.
-
-# 5. Project predicted values from full CSE model
-
-## Build Projection
+![](../figures/knitted_mds/05-convergence-1.png)<!-- -->
 
 ``` r
-# Load env stack with named layers
+rf_final$mse[c(100, 200, 300, 400, 500)]
+```
+
+    ## [1] 0.001201182 0.001169589 0.001166622 0.001161448 0.001159808
+
+``` r
+# % change in OOB MSE from 400 to 500 trees
+100 * (rf_final$mse[500] - rf_final$mse[400]) / rf_final$mse[400]
+```
+
+    ## [1] -0.1411849
+
+# 4. Projected CSE surface
+
+## Project (not run on knit)
+
+Sampling density is held at `samp_mean` everywhere.
+
+``` r
 env <- stack(file.path(data_dir, "processed", "env_stack.grd"))
-
-# Neutralize sampling layer to average
-env$samp_20km <- 1.027064e-11 #neutralize sampling bias
-
-# Load rdf of final model
-rf_predicted <- readRDS(file.path(results_dir, "rf_mean_full_tuned.rds"))
-rf_predicted
-```
-
-    ## 
-    ## Call:
-    ##  randomForest(x = x, y = y, mtry = res[which.min(res[, 2]), 1],      importance = TRUE) 
-    ##                Type of random forest: regression
-    ##                      Number of trees: 500
-    ## No. of variables tried at each split: 12
-    ## 
-    ##           Mean of squared residuals: 0.001159808
-    ##                     % Var explained: 85.7
-
-``` r
-prediction_raster <- predict(env, rf_predicted, type = "response")
-
-# Write Prediction Raster to file
-writeRaster(prediction_raster, file.path(results_dir,"fullRF_CSE.tif"), format = "GTiff", overwrite = TRUE)
+env$samp_20km <- samp_mean
+prediction_raster <- predict(env, rf_final, type = "response")
+writeRaster(prediction_raster, file.path(results_dir, "fullRF_CSE.tif"), format = "GTiff", overwrite = FALSE)
 ```
 
 ## Plot predicted CSE
 
 ``` r
-# Create base plot with viridis
+prediction_raster <- raster(file.path(results_dir, "fullRF_CSE.tif"))
 plot(prediction_raster,
      col = viridis::magma(100),
      main = "Predicted CSE Distance",
-     axes = FALSE,
-     box = FALSE,
+     axes = FALSE, box = FALSE,
      legend.args = list(text = "CSE", side = 3, line = 1, cex = 1))
-
-# Overlay lakes in dark gray
-lakes <- st_read(file.path(data_dir, "raw/ne_10m_lakes.shp"), quiet = TRUE)
-lakes <- st_transform(lakes, crs = st_crs(prediction_raster))  # match CRS 
-lakes <- st_make_valid(lakes) # fix geometries
-r_ext <- st_as_sfc(st_bbox(prediction_raster)) # extent
-st_crs(r_ext) <- st_crs(prediction_raster) # match CRS
-lakes <- st_intersection(lakes, r_ext) # clip to extent
-plot(st_geometry(lakes), col = "gray20", border = NA, add = TRUE)
-
-# Overlay country outline
-uganda <- rnaturalearth::ne_countries(continent = "Africa", scale = "medium", returnclass = "sf")
-uganda <- st_intersection(uganda, r_ext) # clip to extent
-plot(st_geometry(uganda), col = NA, border = "black", lwd = 1.2, add = TRUE)
+add_outlines(prediction_raster, lake_col = "gray20", lwd = 1.2)
 ```
 
-![](../figures/knitted_mds/plot-projection-1.png)<!-- -->
+![](../figures/knitted_mds/05-plot-projection-1.png)<!-- -->
 
-# 6. Scale and plot predicted connectivity (CSE) and SDM
+# 5. Predicted connectivity and habitat suitability
 
-## Scale 0-1, habitat suitability and inverse of predicted connectivity (CSE)
+Both scaled 0–1; connectivity is the inverse of predicted CSE. Areas
+with suitability ≤ 0.05 are masked.
 
 ``` r
-# Load raster layers
 con_raster <- rast(file.path(results_dir, "fullRF_CSE.tif"))
-fao <- rast(file.path(data_dir, "FAO_fuscipes_2001.tif"))
+fao    <- rast(file.path(data_dir, "FAO_fuscipes_2001.tif"))
 update <- rast(file.path(data_dir, "SDM_2018update.tif"))
 
-# Match extent and resolution first
-fao_crop <- crop(fao, update)
+# combine the two suitability layers (maximum of each cell)
+fao_crop    <- crop(fao, update)
 update_crop <- crop(update, fao_crop)
-fao_resamp <- resample(fao_crop, update_crop)  # if needed to match resolution
+sdm_raw     <- max(resample(fao_crop, update_crop), update_crop, na.rm = TRUE)
 
-# Combine
-sdm_raw <- max(fao_resamp, update_crop, na.rm = TRUE)
-
-# Crop to overlapping extent
+# crop to overlap, mask low suitability, rescale 0-1
 sdm <- crop(sdm_raw, con_raster)
 con <- crop(con_raster, sdm)
-
-# Mask low-suitability areas
 sdm[sdm <= 0.05] <- NA
-
-
-# Rescale to 0–1
-sdm_min <- global(sdm, "min", na.rm = TRUE)$min
-sdm_max <- global(sdm, "max", na.rm = TRUE)$max
-sdm <- (sdm - sdm_min) / (sdm_max - sdm_min)
-
-# Mask to common suitable area
-con <- mask(con, sdm)
-
-# Rescale inverse of prediction to 0-1
-con_min <- global(con, "min", na.rm = TRUE)$min
-con_max <- global(con, "max", na.rm = TRUE)$max
-con <- 1 - ((con - con_min) / (con_max - con_min))
-
-# Convert back to raster for compatibility with bivariate.map function
-sdm_r <- raster(sdm)
-con_r <- raster(con)
+rescale01 <- function(r) {
+  mn <- global(r, "min", na.rm = TRUE)$min
+  mx <- global(r, "max", na.rm = TRUE)$max
+  (r - mn) / (mx - mn)
+}
+sdm <- rescale01(sdm)
+con <- 1 - rescale01(mask(con, sdm))
 ```
 
-## Plot scaled predicted CSE and SDM
-
 ``` r
-# Plot Genetic Connectivity (inverse predicted values)
-plot(con,
-     col = rev(viridis::plasma(100)),  # high connectivity = dark
-     main = "Genetic Connectivity (inverse predicted CSE)",
-     axes = FALSE, box = FALSE,
-     legend.args = list(text = "Connectivity", side = 2, line = 2.5, cex = 0.8))
-plot(st_geometry(lakes), col = "black", border = NA, add = TRUE)
-plot(st_geometry(uganda), border = "black", lwd = 0.25, add = TRUE)
-```
-
-![](../figures/knitted_mds/plot-sdm-con-1.png)<!-- -->
-
-``` r
-# Plot Habitat Suitability
-plot(sdm,
-     col = viridis::viridis(100),  # high suitability = dark
-     main = "Habitat Suitability",
-     axes = FALSE, box = FALSE,
-     legend.args = list(text = "Suitability", side = 2, line = 2.5, cex = 0.8))
-plot(st_geometry(lakes), col = "black", border = NA, add = TRUE)
-plot(st_geometry(uganda), border = "black", lwd = 0.25, add = TRUE)
-```
-
-![](../figures/knitted_mds/plot-sdm-con-2.png)<!-- -->
-
-``` r
-# Plot with custom colors
-
-# Custom palettes based on Bishop et al.
+# palettes based on Bishop et al.
 connectivity_colors <- colorRampPalette(c("#FFFF00", "#FFA500", "#FF4500", "#700E40", "#2E003E"))(100)
-suitability_colors  <- colorRampPalette(c("white", "lightblue", "blue4"))(100)     # white → light blue → dark blue
+suitability_colors  <- colorRampPalette(c("white", "lightblue", "blue4"))(100)
 
-# Plot Genetic Connectivity (inverse predicted) with custom colors
-plot(con,
-     col = connectivity_colors,
+plot(con, col = connectivity_colors,
      main = "Genetic Connectivity (inverse predicted CSE)",
      axes = FALSE, box = FALSE,
      legend.args = list(text = "Connectivity", side = 2, line = 2.5, cex = 0.8))
-plot(st_geometry(lakes), col = "black", border = NA, add = TRUE)
-plot(st_geometry(uganda), border = "black", lwd = 0.25, add = TRUE)
+add_outlines(raster(con))
 ```
 
-![](../figures/knitted_mds/plot-sdm-con-3.png)<!-- -->
+![](../figures/knitted_mds/05-plot-connectivity-suitability-1.png)<!-- -->
 
 ``` r
-# Plot Habitat Suitability with custom colors
-plot(sdm,
-     col = suitability_colors,
+plot(sdm, col = suitability_colors,
      main = "Habitat Suitability",
      axes = FALSE, box = FALSE,
      legend.args = list(text = "Suitability", side = 2, line = 2.5, cex = 0.8))
-plot(st_geometry(lakes), col = "black", border = NA, add = TRUE)
-plot(st_geometry(uganda), border = "black", lwd = .25, add = TRUE)
+add_outlines(raster(sdm))
 ```
 
-![](../figures/knitted_mds/plot-sdm-con-4.png)<!-- -->
+![](../figures/knitted_mds/05-plot-connectivity-suitability-2.png)<!-- -->
 
-# 7. Variable importance plots
-
-## Percent Improvement MSE
+# 6. Variable importance of the final model
 
 ``` r
-library(dplyr)
-library(tibble)
-library(ggplot2)
-library(randomForest)
-
-# Load full model (as opposed to LOPOCV later)
-full_model <- rf_predicted 
-full_imp <- importance(full_model, type = 1) %>%
-  as.data.frame() %>%
-  rownames_to_column("variable") %>%
-  rename(IncMSE = `%IncMSE`) %>%
-  mutate(model = "full")
-
-# Define custom labels
-label_map <- c(
-  BIO1   = "Annual Mean Temperature (BIO1)",
-  BIO2   = "Mean Diurnal Temp Range (BIO2)",
-  BIO3   = "Isothermality (BIO3)",
-  BIO4   = "Temperature Seasonality (BIO4)",
-  BIO5   = "Max Temp of Warmest Month (BIO5)",
-  BIO6   = "Min Temp of Coldest Month (BIO6)",
-  BIO7   = "Temperature Annual Range (BIO7)",
-  BIO8S  = "Mean Temp of Wettest Season (BIO8S)",
-  BIO9S  = "Mean Temp of Driest Season (BIO9S)",
-  BIO10S = "Mean Temp of Warmest Season (BIO10S)",
-  BIO11S = "Mean Temp of Coldest Season (BIO11S)",
-  BIO12  = "Annual Precipitation (BIO12)",
-  BIO13  = "Precipitation of Wettest Month (BIO13)",
-  BIO14  = "Precipitation of Driest Month (BIO14)",
-  BIO15  = "Precipitation Seasonality (BIO15)",
-  BIO16S = "Precipitation of Wettest Season (BIO16S)",
-  BIO17S = "Precipitation of Driest Season (BIO17S)",
-  BIO18S = "Precipitation of Warmest Season (BIO18S)",
-  BIO19S = "Precipitation of Coldest Season (BIO19S)",
-  slope  = "Slope",
-  alt    = "Altitude",
-  lakes  = "Lake Presence/Absence",
-  riv_3km = "River Kernel Density (3 km bandwidth)",
-  samp_20km = "Sampling Density (20 km bandwidth)",
-  pix_dist = "Geographic Distance (km)"
-)
-
-
-# Order by full model's %IncMSE (top to bottom)
-full_order <- full_imp %>%
-  arrange(desc(IncMSE)) %>%
-  pull(variable)
-
-full_imp$variable <- factor(full_imp$variable, levels = rev(full_order))
-
-# Plot
-# pdf("../figures/VarImpPlot_residModel.pdf",width =6, height=6)
-ggplot(full_imp, aes(x = variable, y = IncMSE)) +
-  geom_point(data = filter(full_imp, model == "full"),
-             color = "black", size = 3) +
-  coord_flip() +
-  scale_y_continuous(name = "%IncMSE") +
-  scale_x_discrete(labels = label_map) +
-  labs(x = NULL, title = "Variable Importance of Raw CSE Model") +
-  theme_minimal()
+plot_importance(rf_final, type = 1, title = "Variable Importance of Raw CSE Model")
 ```
 
-![](../figures/knitted_mds/variable-imp-mse-1.png)<!-- -->
+![](../figures/knitted_mds/05-variable-importance-1.png)<!-- -->
 
 ``` r
-#dev.off()
+plot_importance(rf_final, type = 2, title = "Variable Importance of Raw CSE Model")
 ```
 
-## Node Purity
+![](../figures/knitted_mds/05-variable-importance-2.png)<!-- -->
+
+# 7. Conditional permutation importance
+
+Standard permutation importance (%IncMSE) is inflated for correlated
+predictors. Conditional permutation importance (Strobl et al. 2008;
+`permimp`, Debeer & Strobl 2020) permutes each predictor only within
+groups of similar values of the predictors correlated with it, so it
+measures each predictor’s contribution beyond what its correlates
+already provide.
+
+`permimp` needs the forest’s in-bag record, which the saved final model
+does not keep, so the final model is refit here with the same settings
+(`mtry` from the tuned model, 500 trees) and `keep.inbag = TRUE`.
+
+## Compute (not run on knit; install with `install.packages("permimp")`; may take an hour or more)
 
 ``` r
-library(dplyr)
-library(tibble)
-library(ggplot2)
-library(randomForest)
+library(permimp)
 
-# Load full model
-full_model <- rf_predicted 
+cpi_data <- make_model_data(V.table$CSEdistance)
 
-full_imp <- importance(full_model, type = 2) %>%
-  as.data.frame() %>%
-  rownames_to_column("variable") %>%
-  mutate(model = "full")
-
-# Define custom labels
-label_map <- c(
-  BIO1   = "Annual Mean Temperature (BIO1)",
-  BIO2   = "Mean Diurnal Temp Range (BIO2)",
-  BIO3   = "Isothermality (BIO3)",
-  BIO4   = "Temperature Seasonality (BIO4)",
-  BIO5   = "Max Temp of Warmest Month (BIO5)",
-  BIO6   = "Min Temp of Coldest Month (BIO6)",
-  BIO7   = "Temperature Annual Range (BIO7)",
-  BIO8S  = "Mean Temp of Wettest Season (BIO8S)",
-  BIO9S  = "Mean Temp of Driest Season (BIO9S)",
-  BIO10S = "Mean Temp of Warmest Season (BIO10S)",
-  BIO11S = "Mean Temp of Coldest Season (BIO11S)",
-  BIO12  = "Annual Precipitation (BIO12)",
-  BIO13  = "Precipitation of Wettest Month (BIO13)",
-  BIO14  = "Precipitation of Driest Month (BIO14)",
-  BIO15  = "Precipitation Seasonality (BIO15)",
-  BIO16S = "Precipitation of Wettest Season (BIO16S)",
-  BIO17S = "Precipitation of Driest Season (BIO17S)",
-  BIO18S = "Precipitation of Warmest Season (BIO18S)",
-  BIO19S = "Precipitation of Coldest Season (BIO19S)",
-  slope  = "Slope",
-  alt    = "Altitude",
-  lakes  = "Lake Presence/Absence",
-  riv_3km = "River Kernel Density (3 km bandwidth)",
-  samp_20km = "Sampling Density (20 km bandwidth)",
-  pix_dist = "Geographic Distance (km)"
-)
-
-# Order variables by node purity
-full_order <- full_imp %>%
-  arrange(desc(IncNodePurity)) %>%
-  pull(variable)
-
-full_imp$variable <- factor(full_imp$variable, levels = rev(full_order))
-
-# Plot
-ggplot(full_imp, aes(x = variable, y = IncNodePurity)) +
-  geom_point(color = "black", size = 3) +
-  coord_flip() +
-  scale_y_continuous(name = "Increase in Node Purity") +
-  scale_x_discrete(labels = label_map) +
-  labs(x = NULL, title = "Variable Importance of Raw CSE Model") +
-  theme_minimal()
-```
-
-![](../figures/knitted_mds/variable-imp-nodepurity-1.png)<!-- -->
-
-# 8. PCA pruned variables to explore variable importance
-
-## Run pruned model
-
-``` r
-# Load data
-V.table_full <- read.csv(file.path(input_dir, "Gff_cse_envCostPaths.csv"))
-
-# estimate mean sampling density
-mean(V.table_full$samp_20km_mean, na.rm = TRUE)
-```
-
-    ## [1] 1.027064e-11
-
-``` r
-# Filter out western outlier "50-KB" 
-V.table <- V.table_full %>%
-  filter(Var1 != "50-KB", Var2 != "50-KB")
-
-# Filter for within-cluster pairs AND geographic distance <= 100 km
-#V.table <- V.table_full %>%
-#  filter(Pop1_cluster == Pop2_cluster) %>%
-#  filter(pix_dist <= 100)
-
-# Create unique ID after filtering
-V.table$id <- paste(V.table$Var1, V.table$Var2, sep = "_")
-
-# Define site list
-sites <- sort(unique(c(V.table$Var1, V.table$Var2)))
-
-# How many rows of data for each?
-table(V.table$Pop1_cluster)
-```
-
-    ## 
-    ## north south 
-    ##   595   496
-
-``` r
-# How many unique sites?
-length(sites)
-```
-
-    ## [1] 67
-
-``` r
-# Choose predictors for RF model (adjust names if necessary)
-predictor_vars <- c("BIO3_mean","BIO4_mean","BIO7_mean", "BIO11S_mean", "BIO13_mean","slope_mean","alt_mean", "lakes_mean","riv_3km_mean", "samp_20km_mean","pix_dist")
-
-# Filter to modeling-relevant columns only
-rf_mean_data <- V.table[, c("CSEdistance", predictor_vars)]
-
-# Rename predictors by removing "_mean" for later projections
-names(rf_mean_data) <- gsub("_mean$", "", names(rf_mean_data))
-
-# Tune mtry (number of variables tried at each split)
 set.seed(92834567)
+rf_cpi <- randomForest(y ~ ., data = cpi_data,
+                       mtry = rf_final$mtry, ntree = 500,
+                       importance = TRUE, keep.forest = TRUE, keep.inbag = TRUE)
+print(rf_cpi)  # should match the final model's performance closely
 
-rf_mean_pcapruned_tuned <- tuneRF(
-  x = rf_mean_data[, -1],   # exclude response variable
-  y = rf_mean_data$CSEdistance,
-  ntreeTry = 500,
-  stepFactor = 1.5,         # factor by which mtry is increased/decreased
-  improve = 0.01,           # minimum improvement to continue search
-  trace = TRUE,             # print progress
-  plot = TRUE,              # plot OOB error vs mtry
-  doBest = TRUE,             # return the model with lowest OOB error
-  importance = TRUE
-)
+# threshold = 0.95: predictors whose association with the target predictor
+# has p < 0.05 are conditioned on (permimp default)
+# do_check = FALSE: skip the interactive "has the data changed?" prompt
+# (rf_cpi was fitted just above, on cpi_data, which is unchanged)
+cpi_cond   <- permimp(rf_cpi, conditional = TRUE,  threshold = 0.95, progressBar = FALSE, do_check = FALSE)
+cpi_uncond <- permimp(rf_cpi, conditional = FALSE, progressBar = FALSE, do_check = FALSE)
+
+cpi_table <- data.frame(
+  variable      = names(cpi_cond$values),
+  unconditional = cpi_uncond$values[names(cpi_cond$values)],
+  conditional   = cpi_cond$values
+) %>%
+  mutate(rank_unconditional = rank(-unconditional),
+         rank_conditional   = rank(-conditional)) %>%
+  arrange(rank_conditional)
+
+cpi_file <- file.path(results_dir, "conditional_importance.csv")
+if (file.exists(cpi_file)) stop("Exists, not overwritten: ", cpi_file)
+write.csv(cpi_table, cpi_file, row.names = FALSE)
 ```
 
-    ## mtry = 3  OOB error = 0.001201753 
-    ## Searching left ...
-    ## mtry = 2     OOB error = 0.001266155 
-    ## -0.05358984 0.01 
-    ## Searching right ...
-    ## mtry = 4     OOB error = 0.001182687 
-    ## 0.01586495 0.01 
-    ## mtry = 6     OOB error = 0.001164252 
-    ## 0.01558754 0.01 
-    ## mtry = 9     OOB error = 0.001199824 
-    ## -0.03055359 0.01
-
-![](../figures/knitted_mds/rf-with-pcapruned-1.png)<!-- -->
+## Results
 
 ``` r
-print(rf_mean_pcapruned_tuned)
+cpi_table <- read.csv(file.path(results_dir, "conditional_importance.csv"))
+cpi_table
+```
+
+    ##     variable unconditional   conditional rank_unconditional rank_conditional
+    ## 1   pix_dist  0.0073998635  2.217872e-07                  1                1
+    ## 2  samp_20km  0.0014820608  1.658997e-07                  3                2
+    ## 3      BIO15  0.0003530251  5.981499e-08                  8                3
+    ## 4       BIO3  0.0016450075  4.270251e-08                  2                4
+    ## 5      BIO13  0.0003285760  4.045733e-08                 10                5
+    ## 6     BIO19S  0.0002578706  3.478280e-08                 13                6
+    ## 7    riv_3km  0.0001361693  3.466940e-08                 25                7
+    ## 8      BIO8S  0.0002324168  2.629047e-08                 18                8
+    ## 9       BIO7  0.0002489050  1.939569e-08                 14                9
+    ## 10      BIO6  0.0005844021  1.704421e-08                  4               10
+    ## 11     slope  0.0001578937  1.168851e-08                 23               11
+    ## 12    BIO18S  0.0002469800  1.076144e-08                 15               12
+    ## 13     BIO9S  0.0003652772  2.785117e-09                  7               13
+    ## 14       alt  0.0002690199  2.209089e-09                 11               14
+    ## 15      BIO1  0.0001698634  1.966510e-09                 21               15
+    ## 16    BIO17S  0.0003481587 -3.889675e-09                  9               16
+    ## 17    BIO16S  0.0001633534 -4.672232e-09                 22               17
+    ## 18    BIO11S  0.0004562228 -4.946590e-09                  6               18
+    ## 19      BIO5  0.0001716969 -6.425075e-09                 20               19
+    ## 20     BIO14  0.0005165398 -1.591048e-08                  5               20
+    ## 21      BIO2  0.0002622386 -2.076187e-08                 12               21
+    ## 22      BIO4  0.0002353757 -2.908448e-08                 17               22
+    ## 23    BIO10S  0.0001912578 -4.241430e-08                 19               23
+    ## 24     BIO12  0.0001565789 -4.576075e-08                 24               24
+    ## 25     lakes  0.0002430515 -4.765749e-08                 16               25
+
+``` r
+cpi_long <- rbind(
+  data.frame(variable = cpi_table$variable, importance = cpi_table$unconditional, type = "Unconditional"),
+  data.frame(variable = cpi_table$variable, importance = cpi_table$conditional,   type = "Conditional")
+)
+cpi_long$variable <- factor(cpi_long$variable,
+                            levels = cpi_table$variable[order(cpi_table$conditional)])
+
+ggplot(cpi_long, aes(x = variable, y = importance, shape = type)) +
+  geom_point(size = 3) +
+  scale_shape_manual(values = c(Conditional = 16, Unconditional = 1)) +
+  coord_flip() +
+  scale_x_discrete(labels = label_map) +
+  labs(x = NULL, y = "Permutation importance (increase in OOB MSE)", shape = NULL,
+       title = "Conditional vs unconditional permutation importance") +
+  theme_minimal()
+```
+
+![](../figures/knitted_mds/05-plot-conditional-importance-1.png)<!-- -->
+
+``` r
+# how much do rankings change?
+cor(cpi_table$rank_unconditional, cpi_table$rank_conditional, method = "spearman")
+```
+
+    ## [1] 0.4346154
+
+# 8. Comparison model with PCA-pruned predictors
+
+Five less-correlated climate predictors chosen from the PCA (BIO3, BIO4,
+BIO7, BIO11S, BIO13) plus the non-climate predictors. Used only for
+comparison; the final model keeps all predictors.
+
+``` r
+pcapruned_vars <- c("BIO3_mean", "BIO4_mean", "BIO7_mean", "BIO11S_mean", "BIO13_mean",
+                    "slope_mean", "alt_mean", "lakes_mean", "riv_3km_mean",
+                    "samp_20km_mean", "pix_dist")
+d <- make_model_data(V.table$CSEdistance, pcapruned_vars)
+
+set.seed(92834567)
+rf_mean_pcapruned_tuned <- tuneRF(
+  x = d[, -1], y = d$y,
+  ntreeTry = 500, stepFactor = 1.5, improve = 0.01,
+  trace = TRUE, plot = TRUE, doBest = TRUE, importance = TRUE
+)
+save_new(rf_mean_pcapruned_tuned, file.path(results_dir, "rf_mean_pcapruned_tuned.rds"))
+```
+
+``` r
+rf_pcapruned <- readRDS(file.path(results_dir, "rf_mean_pcapruned_tuned.rds"))
+print(rf_pcapruned)
 ```
 
     ## 
@@ -1065,121 +682,437 @@ print(rf_mean_pcapruned_tuned)
     ##                     % Var explained: 85.48
 
 ``` r
-importance(rf_mean_pcapruned_tuned)
+plot_importance(rf_pcapruned, type = 1, title = "Variable Importance of PCA-pruned Model")
 ```
 
-    ##            %IncMSE IncNodePurity
-    ## BIO3      31.09694     0.6633338
-    ## BIO4      29.00780     0.3260843
-    ## BIO7      36.76577     0.3491370
-    ## BIO11S    30.06047     0.4480731
-    ## BIO13     30.33539     0.3133014
-    ## slope     21.14116     0.1822154
-    ## alt       28.60231     0.3312492
-    ## lakes     12.25125     0.1550735
-    ## riv_3km   20.83758     0.2063074
-    ## samp_20km 30.48908     1.6003861
-    ## pix_dist  99.75679     4.1926504
+![](../figures/knitted_mds/05-plot-pcapruned-1.png)<!-- -->
 
 ``` r
-varImpPlot(rf_mean_pcapruned_tuned)
+plot_importance(rf_pcapruned, type = 2, title = "Variable Importance of PCA-pruned Model")
 ```
 
-![](../figures/knitted_mds/rf-with-pcapruned-2.png)<!-- -->
+![](../figures/knitted_mds/05-plot-pcapruned-2.png)<!-- -->
+
+# 9. Model without the sampling-density predictor
+
+Refits the final model without `samp_20km`, with the same tuning and
+seed, then compares performance, variable importance and the projected
+surface with the final model. (The final model already holds sampling
+density at its mean when projecting; this tests whether sampling layout
+shapes the surface indirectly through correlated predictors.) Spatial
+evaluation of this surface is in `07`.
+
+## Fit and project (not run on knit)
 
 ``` r
-#save RDS of pca-pruned model
-saveRDS(rf_mean_pcapruned_tuned, file = file.path(results_dir, "rf_mean_pcapruned_tuned.rds"))
-```
+nosamp_data <- make_model_data(V.table$CSEdistance, setdiff(final_vars, "samp_20km_mean"))
 
-## Variable importance
-
-``` r
-# Load pcapruned model
-pcapruned_model <- readRDS(file.path(results_dir, "rf_mean_pcapruned_tuned.rds"))
-
-pcapruned_imp <- importance(pcapruned_model, type = 1) %>%
-  as.data.frame() %>%
-  rownames_to_column("variable") %>%
-  rename(IncMSE = `%IncMSE`) %>%
-  mutate(model = "pcapruned")
-
-# Define custom labels
-label_map <- c(
-  BIO3   = "Isothermality (BIO3)",
-  BIO4   = "Temperature Seasonality (BIO4)",
-  BIO7   = "Temperature Annual Range (BIO7)",
-  BIO11S = "Mean Temp of Coldest Season (BIO11S)",
-  BIO13  = "Precipitation of Wettest Month (BIO13)",
-  slope  = "Slope",
-  alt    = "Altitude",
-  lakes  = "Lake Presence/Absence",
-  riv_3km = "River Kernel Density (3 km bandwidth)",
-  samp_20km = "Sampling Density (20 km bandwidth)",
-  pix_dist = "Geographic Distance (km)"
+set.seed(92834567)
+rf_nosamp_tuned <- tuneRF(
+  x = nosamp_data[, -1], y = nosamp_data$y,
+  ntreeTry = 500, stepFactor = 1.5, improve = 0.01,
+  trace = TRUE, plot = TRUE, doBest = TRUE, importance = TRUE
 )
+save_new(rf_nosamp_tuned, file.path(results_dir, "rf_nosamp_tuned.rds"))
 
-
-# Order by pcapruned model's %IncMSE (top to bottom)
-pcapruned_order <- pcapruned_imp %>%
-  arrange(desc(IncMSE)) %>%
-  pull(variable)
-
-pcapruned_imp$variable <- factor(pcapruned_imp$variable, levels = rev(pcapruned_order))
-
-# Plot
-# pdf("../figures/VarImpPlot_residModel.pdf",width =6, height=6)
-ggplot(pcapruned_imp, aes(x = variable, y = IncMSE)) +
-  geom_point(data = filter(pcapruned_imp, model == "pcapruned"),
-             color = "black", size = 3) +
-  coord_flip() +
-  scale_y_continuous(name = "%IncMSE") +
-  scale_x_discrete(labels = label_map) +
-  labs(x = NULL, title = "Variable Importance of Raw CSE Model") +
-  theme_minimal()
+env <- stack(file.path(data_dir, "processed", "env_stack.grd"))
+writeRaster(predict(env, rf_nosamp_tuned, type = "response"),
+            file.path(results_dir, "fullRF_CSE_nosamp.tif"), format = "GTiff", overwrite = FALSE)
 ```
 
-![](../figures/knitted_mds/plot-pca-pruned-1.png)<!-- -->
+## Compare with the final model
 
 ``` r
-#dev.off()
+rf_nosamp <- readRDS(file.path(results_dir, "rf_nosamp_tuned.rds"))
 
-
-pcapruned_imp <- importance(pcapruned_model, type = 2) %>%
-  as.data.frame() %>%
-  rownames_to_column("variable") %>%
-  mutate(model = "pcapruned")
-
-# Define custom labels
-label_map <- c(
-  BIO3   = "Isothermality (BIO3)",
-  BIO4   = "Temperature Seasonality (BIO4)",
-  BIO7   = "Temperature Annual Range (BIO7)",
-  BIO11S = "Mean Temp of Coldest Season (BIO11S)",
-  BIO13  = "Precipitation of Wettest Month (BIO13)",
-  slope  = "Slope",
-  alt    = "Altitude",
-  lakes  = "Lake Presence/Absence",
-  riv_3km = "River Kernel Density (3 km bandwidth)",
-  samp_20km = "Sampling Density (20 km bandwidth)",
-  pix_dist = "Geographic Distance (km)"
+# performance (out-of-bag)
+data.frame(
+  model  = c("Final (with sampling density)", "Without sampling density"),
+  mtry   = c(rf_final$mtry, rf_nosamp$mtry),
+  OOB_MSE = c(tail(rf_final$mse, 1), tail(rf_nosamp$mse, 1)),
+  VarExplained = 100 * c(tail(rf_final$rsq, 1), tail(rf_nosamp$rsq, 1))
 )
-
-# Order variables by node purity
-pcapruned_order <- pcapruned_imp %>%
-  arrange(desc(IncNodePurity)) %>%
-  pull(variable)
-
-pcapruned_imp$variable <- factor(pcapruned_imp$variable, levels = rev(pcapruned_order))
-
-# Plot
-ggplot(pcapruned_imp, aes(x = variable, y = IncNodePurity)) +
-  geom_point(color = "black", size = 3) +
-  coord_flip() +
-  scale_y_continuous(name = "Increase in Node Purity") +
-  scale_x_discrete(labels = label_map) +
-  labs(x = NULL, title = "Variable Importance of Raw CSE Model") +
-  theme_minimal()
 ```
 
-![](../figures/knitted_mds/plot-pca-pruned-2.png)<!-- -->
+    ##                           model mtry     OOB_MSE VarExplained
+    ## 1 Final (with sampling density)   12 0.001159808     85.69823
+    ## 2      Without sampling density   12 0.001148320     85.83989
+
+``` r
+# importance ranks of the shared predictors
+imp_final  <- importance(rf_final,  type = 1)[, 1]
+imp_nosamp <- importance(rf_nosamp, type = 1)[, 1]
+shared <- names(imp_nosamp)
+rank_table <- data.frame(
+  variable     = shared,
+  rank_final   = rank(-imp_final[shared]),
+  rank_nosamp  = rank(-imp_nosamp[shared])
+) %>% arrange(rank_nosamp)
+rank_table
+```
+
+    ##          variable rank_final rank_nosamp
+    ## pix_dist pix_dist          1           1
+    ## BIO13       BIO13          5           2
+    ## BIO3         BIO3          3           3
+    ## BIO11S     BIO11S          6           4
+    ## BIO4         BIO4          4           5
+    ## BIO7         BIO7          2           6
+    ## riv_3km   riv_3km         11           7
+    ## BIO9S       BIO9S         12           8
+    ## slope       slope         13           9
+    ## BIO16S     BIO16S         14          10
+    ## BIO2         BIO2         20          11
+    ## BIO14       BIO14         18          12
+    ## BIO6         BIO6          7          13
+    ## BIO12       BIO12         19          14
+    ## BIO1         BIO1         16          15
+    ## BIO10S     BIO10S          8          16
+    ## BIO15       BIO15         15          17
+    ## alt           alt         10          18
+    ## BIO5         BIO5         17          19
+    ## BIO8S       BIO8S          9          20
+    ## lakes       lakes         23          21
+    ## BIO18S     BIO18S         24          22
+    ## BIO19S     BIO19S         22          23
+    ## BIO17S     BIO17S         21          24
+
+``` r
+cor(rank_table$rank_final, rank_table$rank_nosamp, method = "spearman")
+```
+
+    ## [1] 0.7617391
+
+``` r
+plot_importance(rf_nosamp, type = 1, title = "Variable Importance without Sampling Density")
+```
+
+![](../figures/knitted_mds/05-compare-nosamp-1.png)<!-- -->
+
+``` r
+# projected surfaces: correlation across pixels and maps
+surf_final  <- raster(file.path(results_dir, "fullRF_CSE.tif"))
+surf_nosamp <- raster(file.path(results_dir, "fullRF_CSE_nosamp.tif"))
+both <- na.omit(cbind(values(surf_final), values(surf_nosamp)))
+c(pearson  = cor(both[, 1], both[, 2]),
+  spearman = cor(both[, 1], both[, 2], method = "spearman"))
+```
+
+    ##   pearson  spearman 
+    ## 0.9472491 0.9603225
+
+``` r
+par(mfrow = c(1, 3))
+plot(surf_final,  col = viridis::magma(100), main = "Final model", axes = FALSE, box = FALSE)
+plot(surf_nosamp, col = viridis::magma(100), main = "Without sampling density", axes = FALSE, box = FALSE)
+plot(surf_nosamp - surf_final, col = rev(RColorBrewer::brewer.pal(11, "RdBu")),
+     main = "Difference (without - final)", axes = FALSE, box = FALSE)
+```
+
+![](../figures/knitted_mds/05-compare-nosamp-2.png)<!-- -->
+
+``` r
+par(mfrow = c(1, 1))
+```
+
+# 10. Alternative genetic distance: linearized FST
+
+Refits the final model with linearized FST (FST/(1 − FST), from `01`) as
+the response instead of CSE, with the same predictors, tuning and seed,
+then compares performance, variable importance and the projected surface
+with the CSE model.
+
+## Fit and project (not run on knit)
+
+``` r
+fst <- read.csv(file.path(input_dir, "Gff_FST_linearized.csv"))
+fst_lin <- fst$FST_lin[match(paste(V.table$Var1, V.table$Var2), paste(fst$site1, fst$site2))]
+stopifnot(!anyNA(fst_lin))
+
+fst_data <- make_model_data(fst_lin)
+
+set.seed(92834567)
+rf_fstlin_tuned <- tuneRF(
+  x = fst_data[, -1], y = fst_data$y,
+  ntreeTry = 500, stepFactor = 1.5, improve = 0.01,
+  trace = TRUE, plot = TRUE, doBest = TRUE, importance = TRUE
+)
+save_new(rf_fstlin_tuned, file.path(results_dir, "rf_fstlin_tuned.rds"))
+
+env <- stack(file.path(data_dir, "processed", "env_stack.grd"))
+env$samp_20km <- samp_mean
+writeRaster(predict(env, rf_fstlin_tuned, type = "response"),
+            file.path(results_dir, "fullRF_FSTlin.tif"), format = "GTiff", overwrite = FALSE)
+```
+
+## Compare with the CSE model
+
+``` r
+rf_fstlin <- readRDS(file.path(results_dir, "rf_fstlin_tuned.rds"))
+
+# performance (out-of-bag); MSE is on each response's own scale, so compare % variance explained
+data.frame(
+  response     = c("CSE (final)", "Linearized FST"),
+  mtry         = c(rf_final$mtry, rf_fstlin$mtry),
+  VarExplained = 100 * c(tail(rf_final$rsq, 1), tail(rf_fstlin$rsq, 1))
+)
+```
+
+    ##         response mtry VarExplained
+    ## 1    CSE (final)   12     85.69823
+    ## 2 Linearized FST   12     87.09073
+
+``` r
+# importance ranks
+imp_cse <- importance(rf_final,  type = 1)[, 1]
+imp_fst <- importance(rf_fstlin, type = 1)[, 1]
+fst_rank_table <- data.frame(
+  variable = names(imp_cse),
+  rank_CSE = rank(-imp_cse),
+  rank_FST = rank(-imp_fst[names(imp_cse)])
+) %>% arrange(rank_CSE)
+fst_rank_table
+```
+
+    ##            variable rank_CSE rank_FST
+    ## pix_dist   pix_dist        1        1
+    ## samp_20km samp_20km        2        2
+    ## BIO7           BIO7        3       15
+    ## BIO3           BIO3        4        3
+    ## BIO4           BIO4        5       11
+    ## BIO13         BIO13        6        5
+    ## BIO11S       BIO11S        7        7
+    ## BIO6           BIO6        8       10
+    ## BIO10S       BIO10S        9        9
+    ## BIO8S         BIO8S       10       12
+    ## alt             alt       11       25
+    ## riv_3km     riv_3km       12        8
+    ## BIO9S         BIO9S       13       17
+    ## slope         slope       14       14
+    ## BIO16S       BIO16S       15       19
+    ## BIO15         BIO15       16        6
+    ## BIO1           BIO1       17       23
+    ## BIO5           BIO5       18       18
+    ## BIO14         BIO14       19        4
+    ## BIO12         BIO12       20       16
+    ## BIO2           BIO2       21       21
+    ## BIO17S       BIO17S       22       22
+    ## BIO19S       BIO19S       23       24
+    ## lakes         lakes       24       13
+    ## BIO18S       BIO18S       25       20
+
+``` r
+cor(fst_rank_table$rank_CSE, fst_rank_table$rank_FST, method = "spearman")
+```
+
+    ## [1] 0.6315385
+
+``` r
+plot_importance(rf_fstlin, type = 1, title = "Variable Importance of Linearized FST Model")
+```
+
+![](../figures/knitted_mds/05-compare-fstlin-1.png)<!-- -->
+
+``` r
+# projected surfaces: correlation across pixels (different units, so compare patterns, not values)
+surf_cse <- raster(file.path(results_dir, "fullRF_CSE.tif"))
+surf_fst <- raster(file.path(results_dir, "fullRF_FSTlin.tif"))
+both <- na.omit(cbind(values(surf_cse), values(surf_fst)))
+c(pearson  = cor(both[, 1], both[, 2]),
+  spearman = cor(both[, 1], both[, 2], method = "spearman"))
+```
+
+    ##   pearson  spearman 
+    ## 0.5086759 0.6326160
+
+``` r
+par(mfrow = c(1, 2))
+plot(surf_cse, col = viridis::magma(100), main = "CSE model", axes = FALSE, box = FALSE)
+plot(surf_fst, col = viridis::magma(100), main = "Linearized FST model", axes = FALSE, box = FALSE)
+```
+
+![](../figures/knitted_mds/05-compare-fstlin-2.png)<!-- -->
+
+``` r
+par(mfrow = c(1, 1))
+```
+
+# 11. Alternative response formulations
+
+Two alternatives to raw CSE, each without geographic distance as a
+predictor:
+
+- **IBD residuals:** residuals of a linear regression of CSE on path
+  length
+- **CSE per km:** CSE divided by path length
+
+Each is fitted and projected here; the three surfaces (raw CSE,
+residuals, rate) are compared by spatial evaluation in `07`
+(Supplementary Table S4).
+
+## Fit and project (not run on knit)
+
+``` r
+alt_vars <- setdiff(final_vars, "pix_dist")
+
+env <- stack(file.path(data_dir, "processed", "env_stack.grd"))
+env$samp_20km <- samp_mean
+
+# IBD residuals
+lm_ibd <- lm(CSEdistance ~ pix_dist, data = V.table)
+d <- make_model_data(resid(lm_ibd), alt_vars)
+set.seed(92834)
+rf_resid_tuned <- tuneRF(
+  x = d[, -1], y = d$y,
+  ntreeTry = 500, stepFactor = 1.5, improve = 0.01,
+  trace = TRUE, plot = TRUE, doBest = TRUE, importance = TRUE
+)
+save_new(rf_resid_tuned, file.path(results_dir, "rf_residuals.rds"))
+writeRaster(predict(env, rf_resid_tuned, type = "response"),
+            file.path(results_dir, "fullRF_residuals.tif"), format = "GTiff", overwrite = FALSE)
+
+# CSE per km
+d <- make_model_data(V.table$CSEdistance / V.table$pix_dist, alt_vars)
+set.seed(9283456)
+rf_rate_tuned <- tuneRF(
+  x = d[, -1], y = d$y,
+  ntreeTry = 500, stepFactor = 1.5, improve = 0.01,
+  trace = TRUE, plot = TRUE, doBest = TRUE, importance = TRUE
+)
+save_new(rf_rate_tuned, file.path(results_dir, "rf_rate.rds"))
+writeRaster(predict(env, rf_rate_tuned, type = "response"),
+            file.path(results_dir, "fullRF_rate.tif"), format = "GTiff", overwrite = FALSE)
+```
+
+## Load and map
+
+``` r
+print(readRDS(file.path(results_dir, "rf_residuals.rds")))
+```
+
+    ## 
+    ## Call:
+    ##  randomForest(x = x, y = y, mtry = res[which.min(res[, 2]), 1],      importance = TRUE) 
+    ##                Type of random forest: regression
+    ##                      Number of trees: 500
+    ## No. of variables tried at each split: 12
+    ## 
+    ##           Mean of squared residuals: 0.001232708
+    ##                     % Var explained: 61.08
+
+``` r
+print(readRDS(file.path(results_dir, "rf_rate.rds")))
+```
+
+    ## 
+    ## Call:
+    ##  randomForest(x = x, y = y, mtry = res[which.min(res[, 2]), 1],      importance = TRUE) 
+    ##                Type of random forest: regression
+    ##                      Number of trees: 500
+    ## No. of variables tried at each split: 12
+    ## 
+    ##           Mean of squared residuals: 8.037939e-06
+    ##                     % Var explained: 56.64
+
+``` r
+for (f in c("fullRF_residuals.tif", "fullRF_rate.tif")) {
+  r <- raster(file.path(results_dir, f))
+  plot(r, col = viridis::magma(100), main = f, axes = FALSE, box = FALSE)
+  add_outlines(r, lake_col = "gray20", lwd = 1.2)
+}
+```
+
+![](../figures/knitted_mds/05-plot-alt-responses-1.png)<!-- -->![](../figures/knitted_mds/05-plot-alt-responses-2.png)<!-- -->
+
+# 12. River kernel bandwidth sensitivity (Supplementary Table S5)
+
+Refits the final model with river density from 1, 2, 3, 5 and 10 km
+bandwidths, holding everything else fixed (including `mtry = 12` from
+the tuned final model).
+
+``` r
+river_km <- c(1, 2, 3, 5, 10)
+base_vars <- setdiff(final_vars, "riv_3km_mean")
+riv_order <- sub("riv_3km", "riv", gsub("_mean$", "", final_vars))
+
+# least-cost paths in the same order as V.table
+lines_sp <- st_read(file.path(data_dir, "processed", "LC_paths.shp"), quiet = TRUE) %>%
+  filter(id %in% V.table$id) %>%
+  slice(match(V.table$id, id)) %>%
+  as("Spatial")
+
+river_sensitivity <- data.frame(bandwidth_km = river_km, OOB_MSE = NA_real_,
+                                VarExplained = NA_real_, River_IncMSE = NA_real_,
+                                River_IncNodePurity = NA_real_)
+
+for (j in seq_along(river_km)) {
+  k <- river_km[j]
+  river_raster <- raster(file.path(data_dir, "processed", paste0("river_kernel_density_", k, "km.tif")))
+
+  # mean river density along each path
+  d <- make_model_data(V.table$CSEdistance, base_vars)
+  d$riv <- vapply(raster::extract(river_raster, lines_sp), function(x) mean(x, na.rm = TRUE), numeric(1))
+  d <- d[, c("y", riv_order)]  # same column order as the final model
+
+  set.seed(92834567)
+  rf_k <- randomForest(x = d[, -1], y = d$y, ntree = 500, mtry = 12, importance = TRUE)
+
+  imp <- importance(rf_k)
+  river_sensitivity[j, -1] <- c(tail(rf_k$mse, 1), tail(rf_k$rsq, 1) * 100,
+                                imp["riv", "%IncMSE"], imp["riv", "IncNodePurity"])
+}
+
+write.csv(river_sensitivity, file.path(results_dir, "river_kernel_sensitivity.csv"), row.names = FALSE)
+```
+
+``` r
+read.csv(file.path(results_dir, "river_kernel_sensitivity.csv"))
+```
+
+    ##   bandwidth_km     OOB_MSE VarExplained River_IncMSE River_IncNodePurity
+    ## 1            1 0.001149792     85.82173     15.72398           0.1067742
+    ## 2            2 0.001152466     85.78877     17.71600           0.1185055
+    ## 3            3 0.001150979     85.80710     17.65572           0.1191877
+    ## 4            5 0.001144724     85.88423     17.69374           0.1208015
+    ## 5           10 0.001156357     85.74078     24.91706           0.1661086
+
+Performance was insensitive to river bandwidth: variance explained
+85.74–85.88% and OOB MSE 0.001145–0.001156 across 1–10 km. The 3-km
+bandwidth used in the final model performs equivalently.
+
+# 13. Sampling layout: nearest-neighbour distances
+
+For the 67 modelled sites (used to choose the 20-km sampling-density
+bandwidth).
+
+``` r
+sites <- bind_rows(
+  V.table %>% select(site = Var1, lon = long1, lat = lat1),
+  V.table %>% select(site = Var2, lon = long2, lat = lat2)
+) %>% distinct()
+
+d_km <- units::drop_units(st_distance(st_as_sf(sites, coords = c("lon", "lat"), crs = 4326))) / 1000
+diag(d_km) <- NA
+nn_km <- apply(d_km, 1, min, na.rm = TRUE)
+
+summary(nn_km)
+```
+
+    ##    Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
+    ##   2.142   6.846  15.462  17.584  20.978  67.133
+
+``` r
+quantile(nn_km, c(0.25, 0.5, 0.75, 0.9))
+```
+
+    ##       25%       50%       75%       90% 
+    ##  6.846321 15.462099 20.977966 33.963028
+
+``` r
+# most isolated site and its nearest neighbour
+i <- which.max(nn_km)
+data.frame(site = sites$site[i], nearest_site = sites$site[which.min(d_km[i, ])], distance_km = max(nn_km))
+```
+
+    ##    site nearest_site distance_km
+    ## 1 51-MF        52-KR    67.13327

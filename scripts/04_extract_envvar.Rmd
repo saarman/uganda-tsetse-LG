@@ -8,8 +8,8 @@ output:
 knit: (function(input, ...) {
     rmarkdown::render(
       input,
-      output_dir = "../scripts_knitted_md", 
-      envir = globalenv()
+      output_dir = "../scripts_knitted_md",
+      envir = new.env()
     )
   })
 ---
@@ -18,308 +18,175 @@ knit: (function(input, ...) {
 knitr::opts_chunk$set(
   echo = TRUE,
   # Saves PNGs to the root /figures folder
-  fig.path = "../figures/knitted_mds/" 
+  fig.path = "../figures/knitted_mds/"
 )
 ```
 
-RStudio Configuration:  
-   - **R version:** R 4.4.0 (Geospatial packages)  
-   - **Number of cores:** 4 (up to 32 available)   
-   - **Account:** saarman-np  
-   - **Partition:** saarman-np (now auto allows multiple simultaneous jobs)  
+RStudio Configuration:
+   - **R version:** R 4.4.0 (Geospatial packages)
+   - **Number of cores:** 4 (up to 32 available)
+   - **Account:** saarman-np
+   - **Partition:** saarman-np (now auto allows multiple simultaneous jobs)
    - **Memory per job:** 100G (cluster limit: 1000G total; avoid exceeding half)
-  
-  
+
+# Inputs
+  - `../input/Gff_11loci_68sites_cse.csv` - pairwise CSE table with site coordinates
+  - `data_dir/processed/LC_paths.shp` - least-cost paths between site pairs, from `03_least-cost-lakes.Rmd`
+  - `data_dir/processed/UgandaBiovarsQuartersAllYears.tif` - standard bioclimatic variables BIO1–BIO19 (2008–2013 mean)
+  - `data_dir/processed/UgandaBiovarsSeasonalAllYears.tif` - seasonal bioclimatic variables BIO8S–11S, BIO16S–19S, from `00_BIOCLIM_Uganda.R`
+  - `data_dir/forecasts/UgandaBiovarsFuture.tif`, `UgandaBiovarsSeasonalFuture.tif` - the same for RCP 4.5, 2041–2060
+  - `data_dir/processed/altitude_1KMmedian_MERIT_UgandaClip.tif` - median elevation, 1 km (MERIT DEM)
+  - `data_dir/processed/slope_1KMmedian_MERIT_UgandaClip.tif` - median slope, 1 km (MERIT DEM)
+  - `data_dir/processed/river_kernel_density_3km.tif` - river + lake-edge density, 3 km bandwidth, from `02_prepare_rasters.Rmd`
+  - `data_dir/processed/sample_kernel_density_20km.tif` - sampling density, 20 km bandwidth, from `02`
+  - `data_dir/processed/lake_binary.tif` - lake mask (1 = water, 0 = land), from `02`
+  - `data_dir/processed/geo_dist_uniform.tif` - uniform surface (all 1) for path length, from `02`
+
+# Outputs
+  - `../input/Gff_cse_envCostPaths.csv` - the model input: CSE table plus `pix_dist` (path length in pixels) and the mean, median and mode of each environmental layer along each least-cost path
+  - `data_dir/processed/env_stack.grd` (and `.tif`, `env_stack_layers.csv`) - current environmental stack, used for projection
+  - `data_dir/processed/env_stack_RCP4_5.grd` (and `.tif`, `env_stack_layers_RCP4_5.csv`) - RCP 4.5 stack, used for projection
+
+All writing chunks are `eval = FALSE`: these files already exist, so knitting only builds the stacks in memory and plots them.
+
 # Setup
-```{r libraries, warning=FALSE, results=FALSE, message=FALSE}
-# load only required packages
+```{r 04-libraries, warning=FALSE, results=FALSE, message=FALSE}
 library(raster)
-library(gdistance)
 library(sp)
 library(sf)
 library(foreach)
 library(doParallel)
-library(ggplot2)
-library(rnaturalearth)
-library(viridis)
-library(units)
-library(future.apply)
 
 # base directories
 data_dir  <- "/uufs/chpc.utah.edu/common/home/saarman-group1/uganda-tsetse-LG/data"
 input_dir <- "../input"
-results_dir <- "/uufs/chpc.utah.edu/common/home/saarman-group1/uganda-tsetse-LG/results"
 
+# pairwise CSE table with site coordinates (same row order as LC_paths.shp)
+G.table <- read.csv(file.path(input_dir, "Gff_11loci_68sites_cse.csv"), header = TRUE)
 
-# read the combined CSE + coords table
-G.table <- read.csv(file.path(input_dir, "Gff_11loci_68sites_cse.csv"),
-                    header = TRUE)
+# WGS84
+crs_geo <- "+proj=longlat +datum=WGS84 +no_defs"
 
-# simple mode helper
+# most common value (ignoring NA)
 get_mode <- function(x) {
   ux <- unique(x[!is.na(x)])
-  ux[ which.max(tabulate(match(x, ux))) ]
+  ux[which.max(tabulate(match(x, ux)))]
 }
 
-# define coordinate reference system
-crs_geo <- 4326     # EPSG code for WGS84
+# read one raster, set CRS and layer name
+load_layer <- function(file, name) {
+  r <- raster(file)
+  crs(r) <- crs_geo
+  names(r) <- name
+  r
+}
+
+# combine standard and seasonal bioclim layers in model order:
+# BIO1-7, BIO8S-11S, BIO12-15, BIO16S-19S
+load_bioclim <- function(quarters_file, seasonal_file) {
+  q <- stack(quarters_file)
+  crs(q) <- crs_geo
+  names(q) <- paste0("BIO", 1:19)
+  s <- stack(seasonal_file)
+  crs(s) <- crs_geo
+  names(s) <- c(paste0("BIO", 8:11, "S"), paste0("BIO", 16:19, "S"))
+  stack(q[[1:7]], s[[1:4]], q[[12:15]], s[[5:8]])
+}
 ```
 
-# Inputs
-  - `../input/Gff_11loci_68sites_cse.csv` - Combined CSE table with coordinates (long1, lat1, long2, lat2) 
-  - `../data_dir/processed/altitude_1KMmedian_MERIT_UgandaClip.tif` - Median elevation at 1 km resolution (MERIT DEM)  
-  - `../data_dir/processed/slope_1KMmedian_MERIT_UgandaClip.tif` - Median slope (degrees) at 1 km resolution (derived from MERIT DEM)  
-  - `../data_dir/processed/UgandaBiovarsSeasonalAllYears.tif` - Seasonal BioClim variables (all seasons, all years)    
-  - `../data_dir/processed/river_kernel_density_3km.tif` - 3 km river+lake edge density 
-  - `../data_dir/processed/sample_kernel_density_20km.tif` - 20 km sampling density
-  - `../data_dir/processed/lake_binary.tif` - binary lake mask (1 = water, 0 = land)  
-  - `../data_dir/processed/geo_dist_uniform.tif` - uniform geographic distance raster   
-  - `../data_dir/raw/ne_10m_lakes.shp` - shapefile of lakes  
-  - `../data_dir/processed/LC_paths.shp` - Least cost paths spatialLines shapefile  
-  
-# Outputs  
-  - `../input/Gff_cse_envCostPaths.csv`  - Combined CSE table with coordinates (long1, lat1, long2, lat2), pix_dist = geographic distance in sum of pixels, and mean, median, mode of each Env parameter   - `../data_dir/processed/env_stack.grd` - Final raster stack for prediction including pix_dist
-  
-# 1. Load environmental rasters  
-```{r, rasters}
-# define WGS84 CRS
-crs_geo <- "+proj=longlat +datum=WGS84 +no_defs"
+# 1. Current environmental stack
+```{r 04-rasters}
+proc <- file.path(data_dir, "processed")
 
-# load seasonal BioClim stack and assign CRS
-envvars1 <- stack(
-  file.path(data_dir, "processed", "UgandaBiovarsSeasonalAllYears.tif"))
-crs(envvars1) <- crs_geo
-names(envvars1) <- c(paste0("BIO", 8:11, "S"), paste0("BIO", 16:19, "S"))
+# layers that are the same for current and future climate
+altitude   <- load_layer(file.path(proc, "altitude_1KMmedian_MERIT_UgandaClip.tif"), "alt")
+slope      <- load_layer(file.path(proc, "slope_1KMmedian_MERIT_UgandaClip.tif"), "slope")
+rivers     <- load_layer(file.path(proc, "river_kernel_density_3km.tif"), "riv_3km")
+kernel     <- load_layer(file.path(proc, "sample_kernel_density_20km.tif"), "samp_20km")
+lakeRaster <- load_layer(file.path(proc, "lake_binary.tif"), "lakes")
+geo_dist   <- load_layer(file.path(proc, "geo_dist_uniform.tif"), "pix_dist")
 
+bioclim <- load_bioclim(file.path(proc, "UgandaBiovarsQuartersAllYears.tif"),
+                        file.path(proc, "UgandaBiovarsSeasonalAllYears.tif"))
 
-# load additional BioClim layers (annual, monthly, etc) and assign CRS
-envvars2 <- stack(
-  file.path(data_dir, "processed","UgandaBiovarsQuartersAllYears.tif"))
-crs(envvars1) <- crs_geo
-names(envvars2) <- paste0("BIO",c(1:19))
+# layers summarized along paths
+env <- stack(bioclim, altitude, slope, rivers, kernel, lakeRaster)
 
-# combine envvars in order
-envvars <- raster::stack(envvars2[[1:7]],envvars1[[1:4]],envvars2[[12:15]],envvars1[[5:8]])
+# full stack for projection (adds the uniform distance layer)
+envstack <- stack(env, geo_dist)
 
-# load elevation and slope rasters
-altitude <- raster(
-  file.path(data_dir, "processed", "altitude_1KMmedian_MERIT_UgandaClip.tif"))
-crs(altitude) <- crs_geo
-names(altitude) <- "alt"
-
-slope <- raster(
-  file.path(data_dir, "processed", "slope_1KMmedian_MERIT_UgandaClip.tif"))
-crs(slope) <- crs_geo
-names(slope) <- "slope"
-
-# load river and sampling kernels
-rivers <- raster(
-  file.path(data_dir, "processed", "river_kernel_density_3km.tif"))
-crs(rivers) <- crs_geo
-names(rivers) <- "riv_3km" 
-
-kernel <- raster(
-  file.path(data_dir, "processed", "sample_kernel_density_20km.tif"))
-crs(kernel) <- crs_geo
-names(kernel) <- "samp_20km" 
-
-# load lake binary layer
-lakeRaster <- raster(
-  file.path(data_dir, "processed", "lake_binary.tif"))
-crs(lakeRaster) <- crs_geo
-names(lakeRaster) <- "lakes"
-
-# load uniform geo‐distance raster
-geo_dist <- raster(
-  file.path(data_dir, "processed", "geo_dist_uniform.tif"))
-crs(geo_dist) <- crs_geo
-names(geo_dist) <- "pix_dist"
-
-# Stack all for extracting mean/median/mode
-env <- stack(envvars, altitude, slope, rivers, kernel, lakeRaster)
-plot(env, maxnl = nlayers(env), axes = FALSE, box = FALSE, frame.plot = FALSE)
-
-# Save to File: full env stack including pix_dist
-## for later projection, need all layers
-envstack <- stack(envvars, altitude, slope, rivers, kernel, lakeRaster, geo_dist)
-```
-```{r, eval = FALSE}
-# write to file as .grd to retain layer names
-writeRaster(envstack,
-            filename = file.path(data_dir, "processed", "env_stack.grd"),
-            format = "raster",
-            overwrite = FALSE)
-
-# write to file as .tif as backup
-writeRaster(envstack,
-            filename = file.path(data_dir, "processed", "env_stack.tif"),
-            format = "GTiff",
-            overwrite = FALSE)
-
-write.csv(names(envstack),file.path(data_dir, "processed", "env_stack_layers.csv"))
-```
-## Plot as a check and for fun :) 
-```{r plot-for-fun}
-# plot all envstack
-plot(envstack, axes = FALSE, box = FALSE, frame.plot = FALSE, maxnl = nlayers(envstack))
-
-# plot one layer, slope for example
-plot(envstack[["slope"]], axes = FALSE, box = FALSE, frame.plot = FALSE)
+plot(envstack, maxnl = nlayers(envstack), axes = FALSE, box = FALSE, frame.plot = FALSE)
 ```
 
-# 2. Load forecast RCP 4.5 environmental rasters  
-```{r, forecast-rasters}
-# define WGS84 CRS
-crs_geo <- "+proj=longlat +datum=WGS84 +no_defs"
-
-# load seasonal BioClim stack and assign CRS
-envvars1 <- stack(
-  file.path(data_dir, "forecasts", "UgandaBiovarsSeasonalFuture.tif"))
-crs(envvars1) <- crs_geo
-plot(envvars1)
-names(envvars1) <- c(paste0("BIO", 8:11, "S"), paste0("BIO", 16:19, "S"))
-
-# load additional BioClim layers (annual, monthly, etc) and assign CRS
-envvars2 <- stack(
-  file.path(data_dir, "forecasts","UgandaBiovarsFuture.tif"))
-crs(envvars2) <- crs_geo
-plot(envvars2)
-names(envvars2) <- paste0("BIO",c(1:19))
-
-# combine envvars in order
-envvars <- raster::stack(envvars2[[1:7]],envvars1[[1:4]],envvars2[[12:15]],envvars1[[5:8]])
-
-# load elevation and slope rasters
-altitude <- raster(
-  file.path(data_dir, "processed", "altitude_1KMmedian_MERIT_UgandaClip.tif"))
-crs(altitude) <- crs_geo
-names(altitude) <- "alt"
-
-slope <- raster(
-  file.path(data_dir, "processed", "slope_1KMmedian_MERIT_UgandaClip.tif"))
-crs(slope) <- crs_geo
-names(slope) <- "slope"
-
-# load river and sampling kernels
-rivers <- raster(
-  file.path(data_dir, "processed", "river_kernel_density_3km.tif"))
-crs(rivers) <- crs_geo
-names(rivers) <- "riv_3km" 
-
-kernel <- raster(
-  file.path(data_dir, "processed", "sample_kernel_density_20km.tif"))
-crs(kernel) <- crs_geo
-names(kernel) <- "samp_20km" 
-
-# load lake binary layer
-lakeRaster <- raster(
-  file.path(data_dir, "processed", "lake_binary.tif"))
-crs(lakeRaster) <- crs_geo
-names(lakeRaster) <- "lakes"
-
-# load uniform geo‐distance raster
-geo_dist <- raster(
-  file.path(data_dir, "processed", "geo_dist_uniform.tif"))
-crs(geo_dist) <- crs_geo
-names(geo_dist) <- "pix_dist"
-
-# Stack all for extracting mean/median/mode
-env <- stack(envvars, altitude, slope, rivers, kernel, lakeRaster)
-plot(env, maxnl = nlayers(env), axes = FALSE, box = FALSE, frame.plot = FALSE)
-
-# Save to File: full env stack including pix_dist
-## for later projection, need all layers
-envstack <- stack(envvars, altitude, slope, rivers, kernel, lakeRaster, geo_dist)
-
-# Double check extent/cropping/CRS is same as current
-envBase <- stack(file.path(data_dir, "processed", "env_stack.grd"))
-  
-envstack <- crop(envstack, envBase)
-envstack <- mask(envstack, envBase)
-```
-```{r, eval = FALSE}
-# write to file as .grd to retain layer names
-writeRaster(envstack,
-            filename = file.path(data_dir, "processed", "env_stack_RCP4_5.grd",
-            format = "raster",
-            overwrite = FALSE)
-
-# write to file as .tif as backup
-writeRaster(envstack,
-            filename = file.path(data_dir, "processed", "env_stack_RCP4_5.tif"),
-            format = "GTiff",
-            overwrite = FALSE)
-
-write.csv(names(envstack),file.path(data_dir, "processed", "env_stack_layers_RCP4_5.csv"))
+Save the current stack (not run on knit).
+```{r 04-write-envstack, eval = FALSE}
+writeRaster(envstack, file.path(proc, "env_stack.grd"), format = "raster", overwrite = FALSE)
+writeRaster(envstack, file.path(proc, "env_stack.tif"), format = "GTiff",  overwrite = FALSE)
+write.csv(names(envstack), file.path(proc, "env_stack_layers.csv"))
 ```
 
-# 3. Extract mean, median, mode for each env summaries in parallel
-```{r extract, eval=FALSE}
-# assumes shape file of least-cost paths have already been created
-lines_sf <- st_read(file.path(data_dir,"processed","LC_paths.shp"), quiet=TRUE)
+# 2. Future (RCP 4.5, 2041–2060) environmental stack
+Only the climate layers change. Uses separate object names so the extraction in section 3 always uses current climate.
+```{r 04-forecast-rasters}
+bioclim_future <- load_bioclim(file.path(data_dir, "forecasts", "UgandaBiovarsFuture.tif"),
+                               file.path(data_dir, "forecasts", "UgandaBiovarsSeasonalFuture.tif"))
 
-# convert to a SpatialLinesDataFrame
+envstack_future <- stack(bioclim_future, altitude, slope, rivers, kernel, lakeRaster, geo_dist)
+
+# match extent and mask of the current stack
+envBase <- stack(file.path(proc, "env_stack.grd"))
+envstack_future <- crop(envstack_future, envBase)
+envstack_future <- mask(envstack_future, envBase)
+
+plot(envstack_future, maxnl = nlayers(envstack_future), axes = FALSE, box = FALSE, frame.plot = FALSE)
+```
+
+Save the future stack (not run on knit).
+```{r 04-write-envstack-future, eval = FALSE}
+writeRaster(envstack_future, file.path(proc, "env_stack_RCP4_5.grd"), format = "raster", overwrite = FALSE)
+writeRaster(envstack_future, file.path(proc, "env_stack_RCP4_5.tif"), format = "GTiff",  overwrite = FALSE)
+write.csv(names(envstack_future), file.path(proc, "env_stack_layers_RCP4_5.csv"))
+```
+
+# 3. Summarize environment along each least-cost path
+Mean, median and mode of each layer in `env` (current climate) along each path, plus path length (`pix_dist`, the number of 1-km pixels crossed). Not run on knit.
+```{r 04-extract, eval = FALSE}
+lines_sf <- st_read(file.path(proc, "LC_paths.shp"), quiet = TRUE)
 lines_sldf <- as(lines_sf, "Spatial")
 
-# split into a list of single‐line SpatialLines objects
-sp_lines_list <- lapply(seq_len(length(lines_sldf)), function(i) {
-  lines_sldf[i, ]
-})
-
-# spin up 4 cores
 cl <- makeCluster(4)
 registerDoParallel(cl)
 
-# mean, median, mode of each env layer along each line
-env_summ <- foreach(i = seq_along(sp_lines_list),
+# mean, median, mode of each env layer along each path
+env_summ <- foreach(i = seq_len(length(lines_sldf)),
                     .combine = rbind,
                     .packages = "raster") %dopar% {
-  vals <- extract(env, sp_lines_list[[i]])[[1]]
-  means <- colMeans(vals, na.rm = TRUE)
+  vals <- extract(env, lines_sldf[i, ])[[1]]
+  means   <- colMeans(vals, na.rm = TRUE)
   medians <- apply(vals, 2, median, na.rm = TRUE)
-  modes <- apply(vals, 2, get_mode)
+  modes   <- apply(vals, 2, get_mode)
   data.frame(t(c(means, medians, modes)))
-  }
+}
 
-# sum across paths for geo-distances
-geo_dist_sum <- foreach(i = seq_along(sp_lines_list),
-                            .combine = c,
-                            .packages = "raster") %dopar% {
-  vals <- extract(geo_dist, sp_lines_list[[i]])[[1]]
-  sum(vals, na.rm = TRUE)
+# path length in pixels
+pix_dist <- foreach(i = seq_len(length(lines_sldf)),
+                    .combine = c,
+                    .packages = "raster") %dopar% {
+  sum(extract(geo_dist, lines_sldf[i, ])[[1]], na.rm = TRUE)
+}
 
-# shut down cores
 stopCluster(cl)
 
-# name geodist column for data frame
-pix_dist <- data.frame(pix_dist = geo_dist_sum)
+colnames(env_summ) <- c(paste0(names(env), "_mean"),
+                        paste0(names(env), "_median"),
+                        paste0(names(env), "_mode"))
 
-# suppose 'env' is your RasterStack; get its layer names
-lay_names <- names(env)
-
-# build the new column names
-new_names <- c(
-  paste0(lay_names, "_mean"),
-  paste0(lay_names, "_median"),
-  paste0(lay_names, "_mode")
-)
-
-# env_summ currently comes out with 3 * length(lay_names) columns
-# so we just assign in that order
-colnames(env_summ) <- new_names
-
-# cbind
-res <- cbind(G.table, pix_dist, env_summ)
-
-#preview
+# LC_paths.shp rows are in the same order as G.table (built from it in 03)
+res <- cbind(G.table, pix_dist = pix_dist, env_summ)
 head(res)
 ```
-```{r, eval = FALSE}
 
-# and write it all out to a single CSV
-write.csv(
-  res,
-  file.path(input_dir, "Gff_cse_envCostPaths.csv"),
-  row.names = FALSE
-)
+Save the model input table (not run on knit).
+```{r 04-write-table, eval = FALSE}
+write.csv(res, file.path(input_dir, "Gff_cse_envCostPaths.csv"), row.names = FALSE)
 ```

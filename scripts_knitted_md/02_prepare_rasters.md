@@ -1,7 +1,7 @@
 Uganda tsetse prepare rasters
 ================
 Norah Saarman
-2026-04-03
+2026-12-10
 
 - [1. Setup](#1-setup)
 - [Inputs](#inputs)
@@ -18,8 +18,9 @@ RStudio Configuration:
 - **R version:** R 4.4.0 (Geospatial packages)  
 - **Number of cores:** 4 (up to 32 available)  
 - **Account:** saarman-np  
-- **Partition:** saarman-np (allows multiple simultaneous jobs) -
-**Memory per job:** 100G (cluster limit: 1000G total; avoid exceeding
+- **Partition:** saarman-np (now auto allows multiple simultaneous
+jobs)  
+- **Memory per job:** 100G (cluster limit: 1000G total; avoid exceeding
 half)
 
 # 1. Setup
@@ -59,6 +60,11 @@ ext(pixels_raster)
   (plus .dbf, .shx, .prj))
 
 # Outputs
+
+All `writeRaster()` lines below are commented out on purpose: these
+files already exist in `data/processed/` and are used downstream. Do not
+uncomment them without changing the file name, or the published layers
+will be overwritten.
 
 - `../data_dir/processed/sample_kernel_density_40km.tif` \# 40 km
   sampling density
@@ -121,7 +127,7 @@ crs(sampling_kd) <- crs(pixels_raster)
 plot(sampling_kd, axes = FALSE, box = FALSE, frame.plot = FALSE, main = "Sampling 40 km")
 ```
 
-![](../figures/knitted_mds/sampling-1.png)<!-- -->
+![](../figures/knitted_mds/02-sampling-1.png)<!-- -->
 
 ``` r
 # Save output
@@ -145,7 +151,7 @@ crs(sampling_kd) <- crs(pixels_raster)
 plot(sampling_kd, axes = FALSE, box = FALSE, frame.plot = FALSE, main = "Sampling 20 km")
 ```
 
-![](../figures/knitted_mds/sampling-2.png)<!-- -->
+![](../figures/knitted_mds/02-sampling-2.png)<!-- -->
 
 ``` r
 # Save output
@@ -169,7 +175,7 @@ crs(sampling_kd) <- crs(pixels_raster)
 plot(sampling_kd, axes = FALSE, box = FALSE, frame.plot = FALSE, main = "Sampling 10 km")
 ```
 
-![](../figures/knitted_mds/sampling-3.png)<!-- -->
+![](../figures/knitted_mds/02-sampling-3.png)<!-- -->
 
 ``` r
 # Save output
@@ -193,7 +199,7 @@ crs(sampling_kd) <- crs(pixels_raster)
 plot(sampling_kd, axes = FALSE, box = FALSE, frame.plot = FALSE, main = "Sampling 5 km")
 ```
 
-![](../figures/knitted_mds/sampling-4.png)<!-- -->
+![](../figures/knitted_mds/02-sampling-4.png)<!-- -->
 
 ``` r
 # Save output
@@ -229,7 +235,7 @@ lake_edges <- st_cast(lake_edges, "LINESTRING")
 plot(lake_edges$geometry)
 ```
 
-![](../figures/knitted_mds/rivers-1.png)<!-- -->
+![](../figures/knitted_mds/02-rivers-1.png)<!-- -->
 
 ``` r
 # Read river shapefile and ensure WGS84 projection
@@ -244,7 +250,7 @@ rivers <- c(
 plot(st_geometry(rivers))
 ```
 
-![](../figures/knitted_mds/rivers-2.png)<!-- -->
+![](../figures/knitted_mds/02-rivers-2.png)<!-- -->
 
 ``` r
 # Explode all to LINESTRING first
@@ -284,7 +290,7 @@ crs(river_kd) <- crs(pixels_raster)
 plot(river_kd, axes = FALSE, box = FALSE, frame.plot = FALSE, main = "Rivers 10 km")
 ```
 
-![](../figures/knitted_mds/rivers-3.png)<!-- -->
+![](../figures/knitted_mds/02-rivers-3.png)<!-- -->
 
 ``` r
 # Save output
@@ -308,7 +314,7 @@ crs(river_kd) <- crs(pixels_raster)
 plot(river_kd, axes = FALSE, box = FALSE, frame.plot = FALSE, main = "Rivers 5 km")
 ```
 
-![](../figures/knitted_mds/rivers-4.png)<!-- -->
+![](../figures/knitted_mds/02-rivers-4.png)<!-- -->
 
 ``` r
 # Save output
@@ -332,7 +338,7 @@ crs(river_kd) <- crs(pixels_raster)
 plot(river_kd, axes = FALSE, box = FALSE, frame.plot = FALSE, main = "Rivers 3 km")
 ```
 
-![](../figures/knitted_mds/rivers-5.png)<!-- -->
+![](../figures/knitted_mds/02-rivers-5.png)<!-- -->
 
 ``` r
 # Save output
@@ -356,7 +362,7 @@ crs(river_kd) <- crs(pixels_raster)
 plot(river_kd, axes = FALSE, box = FALSE, frame.plot = FALSE, main = "Rivers 2 km")
 ```
 
-![](../figures/knitted_mds/rivers-6.png)<!-- -->
+![](../figures/knitted_mds/02-rivers-6.png)<!-- -->
 
 ``` r
 # Save output
@@ -380,7 +386,7 @@ crs(river_kd) <- crs(pixels_raster)
 plot(river_kd, axes = FALSE, box = FALSE, frame.plot = FALSE, main = "Rivers 1 km")
 ```
 
-![](../figures/knitted_mds/rivers-7.png)<!-- -->
+![](../figures/knitted_mds/02-rivers-7.png)<!-- -->
 
 ``` r
 # Save output
@@ -405,7 +411,7 @@ names(lake_binary) <- "lake_binary"
 plot(lake_binary, axes = FALSE, box = FALSE, frame.plot = FALSE, main = "Lakes")
 ```
 
-![](../figures/knitted_mds/lakes-1.png)<!-- -->
+![](../figures/knitted_mds/02-lakes-1.png)<!-- -->
 
 ``` r
 # Save lake mask
@@ -422,7 +428,7 @@ names(geo_dist) <- "geo_dist_uniform"
 plot(geo_dist, axes = FALSE, box = FALSE, frame.plot = FALSE, main = "Uniform surface")
 ```
 
-![](../figures/knitted_mds/geodist-1.png)<!-- -->
+![](../figures/knitted_mds/02-geodist-1.png)<!-- -->
 
 ``` r
 # Save uniform distance raster

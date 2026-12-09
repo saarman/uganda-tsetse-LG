@@ -1,7 +1,7 @@
 Uganda tsetse PCA, diversity, CSE
 ================
 Norah Saarman
-2026-04-03
+2026-12-10
 
 - [Importing data as genind object from
   .gen](#importing-data-as-genind-object-from-gen)
@@ -20,6 +20,12 @@ Norah Saarman
 - [Mantel Correlogram](#mantel-correlogram)
 - [Plot IBD for presentations, CSE vs km, CSE vs
   log10(km)](#plot-ibd-for-presentations-cse-vs-km-cse-vs-log10km)
+- [Linearized FST (alternative genetic distance, for comparison with
+  CSE)](#linearized-fst-alternative-genetic-distance-for-comparison-with-cse)
+  - [Compute and save (runs on the first knit only; may take 10–30
+    minutes)](#compute-and-save-runs-on-the-first-knit-only-may-take-1030-minutes)
+  - [Compare CSE and linearized FST (Supplementary
+    Table)](#compare-cse-and-linearized-fst-supplementary-table)
 
 RStudio Configuration: - **R version:** R 4.4.0 (Geospatial packages)  
 - **Number of cores:** 4 (up to 32 available)  
@@ -67,6 +73,9 @@ library(cowplot)
 library(viridis)
 library(ade4)
 library(vegan)
+
+# reset the default ggplot theme (guards against packages that set an outdated one)
+theme_set(theme_grey())
 ```
 
 # Importing data as genind object from .gen
@@ -175,7 +184,7 @@ legend("center",
        bty = "n")  # <- no border
 ```
 
-![](../figures/knitted_mds/pca-all-1.png)<!-- -->
+![](../figures/knitted_mds/01-pca-all-1.png)<!-- -->
 
 ``` r
 #dev.off()
@@ -204,7 +213,7 @@ legend("center",
        bty = "n")
 ```
 
-![](../figures/knitted_mds/pca-all-2.png)<!-- -->
+![](../figures/knitted_mds/01-pca-all-2.png)<!-- -->
 
 ``` r
 #dev.off()
@@ -286,7 +295,7 @@ for (region in c("north","south")) {
 }
 ```
 
-![](../figures/knitted_mds/pca-k2-1.png)<!-- -->![](../figures/knitted_mds/pca-k2-2.png)<!-- -->![](../figures/knitted_mds/pca-k2-3.png)<!-- -->![](../figures/knitted_mds/pca-k2-4.png)<!-- -->
+![](../figures/knitted_mds/01-pca-k2-1.png)<!-- -->![](../figures/knitted_mds/01-pca-k2-2.png)<!-- -->![](../figures/knitted_mds/01-pca-k2-3.png)<!-- -->![](../figures/knitted_mds/01-pca-k2-4.png)<!-- -->
 
 # Choosing sites for Random Forest (K=2)
 
@@ -348,388 +357,16 @@ Gff_rf <- Gff_filt[Gff_filt$SiteCode %in% selected_sites, ]
 Gff.genind_rf <- Gff.genind[pop(Gff.genind) %in% selected_sites]
 
 # Report selected SiteCodes by region
-print(split(Gff_rf$SiteCode, Gff_rf$K2))
-```
+# print(split(Gff_rf$SiteCode, Gff_rf$K2))
 
-    ## $north
-    ##   [1] "01-AIN" "01-AIN" "01-AIN" "01-AIN" "01-AIN" "01-AIN" "01-AIN" "01-AIN"
-    ##   [9] "01-AIN" "01-AIN" "01-AIN" "01-AIN" "01-AIN" "01-AIN" "01-AIN" "01-AIN"
-    ##  [17] "01-AIN" "01-AIN" "02-GAN" "02-GAN" "02-GAN" "02-GAN" "02-GAN" "02-GAN"
-    ##  [25] "02-GAN" "02-GAN" "02-GAN" "02-GAN" "02-GAN" "02-GAN" "02-GAN" "02-GAN"
-    ##  [33] "02-GAN" "02-GAN" "02-GAN" "02-GAN" "03-DUK" "03-DUK" "03-DUK" "03-DUK"
-    ##  [41] "03-DUK" "03-DUK" "03-DUK" "03-DUK" "03-DUK" "03-DUK" "03-DUK" "03-DUK"
-    ##  [49] "03-DUK" "03-DUK" "03-DUK" "03-DUK" "03-DUK" "03-DUK" "03-DUK" "03-DUK"
-    ##  [57] "03-DUK" "03-DUK" "03-DUK" "05-BLA" "05-BLA" "05-BLA" "05-BLA" "05-BLA"
-    ##  [65] "05-BLA" "05-BLA" "05-BLA" "05-BLA" "05-BLA" "06-LEA" "06-LEA" "06-LEA"
-    ##  [73] "06-LEA" "06-LEA" "06-LEA" "06-LEA" "07-OSG" "07-OSG" "07-OSG" "07-OSG"
-    ##  [81] "07-OSG" "07-OSG" "07-OSG" "07-OSG" "07-OSG" "07-OSG" "07-OSG" "07-OSG"
-    ##  [89] "07-OSG" "07-OSG" "07-OSG" "07-OSG" "07-OSG" "08-MY"  "08-MY"  "08-MY" 
-    ##  [97] "08-MY"  "08-MY"  "08-MY"  "08-MY"  "08-MY"  "08-MY"  "08-MY"  "08-MY" 
-    ## [105] "08-MY"  "08-MY"  "09-ORB" "09-ORB" "09-ORB" "09-ORB" "09-ORB" "09-ORB"
-    ## [113] "09-ORB" "09-ORB" "09-ORB" "09-ORB" "09-ORB" "09-ORB" "09-ORB" "09-ORB"
-    ## [121] "09-ORB" "09-ORB" "10-PAG" "10-PAG" "10-PAG" "10-PAG" "10-PAG" "10-PAG"
-    ## [129] "10-PAG" "10-PAG" "10-PAG" "10-PAG" "10-PAG" "10-PAG" "10-PAG" "10-PAG"
-    ## [137] "10-PAG" "10-PAG" "10-PAG" "10-PAG" "11-OYA" "11-OYA" "11-OYA" "11-OYA"
-    ## [145] "11-OYA" "11-OYA" "11-OYA" "11-OYA" "12-OLO" "12-OLO" "12-OLO" "12-OLO"
-    ## [153] "12-OLO" "12-OLO" "12-OLO" "12-OLO" "12-OLO" "12-OLO" "12-OLO" "12-OLO"
-    ## [161] "12-OLO" "12-OLO" "12-OLO" "12-OLO" "12-OLO" "12-OLO" "12-OLO" "12-OLO"
-    ## [169] "12-OLO" "12-OLO" "12-OLO" "14-OKS" "14-OKS" "14-OKS" "14-OKS" "14-OKS"
-    ## [177] "14-OKS" "14-OKS" "14-OKS" "14-OKS" "14-OKS" "14-OKS" "14-OKS" "14-OKS"
-    ## [185] "14-OKS" "14-OKS" "14-OKS" "14-OKS" "14-OKS" "14-OKS" "14-OKS" "14-OKS"
-    ## [193] "14-OKS" "14-OKS" "15-NGO" "15-NGO" "15-NGO" "15-NGO" "15-NGO" "15-NGO"
-    ## [201] "15-NGO" "15-NGO" "15-NGO" "15-NGO" "15-NGO" "15-NGO" "15-NGO" "15-NGO"
-    ## [209] "15-NGO" "15-NGO" "15-NGO" "15-NGO" "15-NGO" "15-NGO" "15-NGO" "15-NGO"
-    ## [217] "15-NGO" "15-NGO" "15-NGO" "16-PAW" "16-PAW" "16-PAW" "16-PAW" "16-PAW"
-    ## [225] "16-PAW" "16-PAW" "16-PAW" "16-PAW" "16-PAW" "16-PAW" "16-PAW" "16-PAW"
-    ## [233] "17-LAG" "17-LAG" "17-LAG" "17-LAG" "17-LAG" "17-LAG" "17-LAG" "17-LAG"
-    ## [241] "17-LAG" "17-LAG" "17-LAG" "17-LAG" "17-LAG" "17-LAG" "17-LAG" "17-LAG"
-    ## [249] "17-LAG" "18-BOL" "18-BOL" "18-BOL" "18-BOL" "18-BOL" "18-BOL" "18-BOL"
-    ## [257] "18-BOL" "18-BOL" "18-BOL" "18-BOL" "18-BOL" "18-BOL" "18-BOL" "18-BOL"
-    ## [265] "18-BOL" "18-BOL" "18-BOL" "18-BOL" "18-BOL" "18-BOL" "18-BOL" "18-BOL"
-    ## [273] "18-BOL" "19-KTC" "19-KTC" "19-KTC" "19-KTC" "19-KTC" "19-KTC" "19-KTC"
-    ## [281] "19-KTC" "19-KTC" "19-KTC" "19-KTC" "19-KTC" "19-KTC" "19-KTC" "19-KTC"
-    ## [289] "19-KTC" "19-KTC" "19-KTC" "19-KTC" "20-TUM" "20-TUM" "20-TUM" "20-TUM"
-    ## [297] "20-TUM" "20-TUM" "20-TUM" "20-TUM" "20-TUM" "20-TUM" "20-TUM" "20-TUM"
-    ## [305] "20-TUM" "20-TUM" "20-TUM" "20-TUM" "20-TUM" "20-TUM" "20-TUM" "21-KT" 
-    ## [313] "21-KT"  "21-KT"  "21-KT"  "21-KT"  "21-KT"  "21-KT"  "21-KT"  "21-KT" 
-    ## [321] "21-KT"  "21-KT"  "21-KT"  "21-KT"  "22-OMI" "22-OMI" "22-OMI" "22-OMI"
-    ## [329] "22-OMI" "22-OMI" "22-OMI" "22-OMI" "22-OMI" "22-OMI" "22-OMI" "22-OMI"
-    ## [337] "22-OMI" "22-OMI" "23-PD"  "23-PD"  "23-PD"  "23-PD"  "23-PD"  "23-PD" 
-    ## [345] "23-PD"  "23-PD"  "23-PD"  "24-KIL" "24-KIL" "24-KIL" "24-KIL" "24-KIL"
-    ## [353] "24-KIL" "24-KIL" "24-KIL" "24-KIL" "24-KIL" "24-KIL" "24-KIL" "24-KIL"
-    ## [361] "24-KIL" "24-KIL" "24-KIL" "24-KIL" "24-KIL" "24-KIL" "24-KIL" "25-CHU"
-    ## [369] "25-CHU" "25-CHU" "25-CHU" "25-CHU" "25-CHU" "25-CHU" "25-CHU" "25-CHU"
-    ## [377] "25-CHU" "25-CHU" "25-CHU" "25-CHU" "25-CHU" "25-CHU" "25-CHU" "25-CHU"
-    ## [385] "25-CHU" "25-CHU" "25-CHU" "25-CHU" "25-CHU" "26-OG"  "26-OG"  "26-OG" 
-    ## [393] "26-OG"  "26-OG"  "26-OG"  "26-OG"  "26-OG"  "26-OG"  "26-OG"  "26-OG" 
-    ## [401] "26-OG"  "26-OG"  "26-OG"  "26-OG"  "26-OG"  "26-OG"  "26-OG"  "26-OG" 
-    ## [409] "26-OG"  "26-OG"  "26-OG"  "26-OG"  "26-OG"  "26-OG"  "26-OG"  "26-OG" 
-    ## [417] "26-OG"  "26-OG"  "26-OG"  "26-OG"  "26-OG"  "26-OG"  "26-OG"  "27-OCA"
-    ## [425] "27-OCA" "27-OCA" "27-OCA" "27-OCA" "27-OCA" "27-OCA" "27-OCA" "27-OCA"
-    ## [433] "27-OCA" "27-OCA" "27-OCA" "27-OCA" "27-OCA" "27-OCA" "27-OCA" "27-OCA"
-    ## [441] "27-OCA" "27-OCA" "28-AKA" "28-AKA" "28-AKA" "28-AKA" "28-AKA" "28-AKA"
-    ## [449] "28-AKA" "28-AKA" "28-AKA" "28-AKA" "28-AKA" "28-AKA" "28-AKA" "28-AKA"
-    ## [457] "28-AKA" "28-AKA" "28-AKA" "28-AKA" "28-AKA" "28-AKA" "28-AKA" "28-AKA"
-    ## [465] "30-OLE" "30-OLE" "30-OLE" "30-OLE" "30-OLE" "30-OLE" "30-OLE" "30-OLE"
-    ## [473] "30-OLE" "30-OLE" "30-OLE" "30-OLE" "30-OLE" "30-OLE" "30-OLE" "30-OLE"
-    ## [481] "30-OLE" "30-OLE" "30-OLE" "30-OLE" "30-OLE" "30-OLE" "30-OLE" "30-OLE"
-    ## [489] "31-ACA" "31-ACA" "31-ACA" "31-ACA" "31-ACA" "31-ACA" "31-ACA" "31-ACA"
-    ## [497] "31-ACA" "31-ACA" "31-ACA" "31-ACA" "31-ACA" "31-ACA" "31-ACA" "31-ACA"
-    ## [505] "31-ACA" "31-ACA" "32-APU" "32-APU" "32-APU" "32-APU" "32-APU" "32-APU"
-    ## [513] "32-APU" "32-APU" "32-APU" "32-APU" "32-APU" "32-APU" "32-APU" "32-APU"
-    ## [521] "32-APU" "32-APU" "32-APU" "32-APU" "32-APU" "32-APU" "32-APU" "32-APU"
-    ## [529] "32-APU" "32-APU" "32-APU" "32-APU" "32-APU" "33-AP"  "33-AP"  "33-AP" 
-    ## [537] "33-AP"  "33-AP"  "33-AP"  "33-AP"  "33-AP"  "33-AP"  "33-AP"  "33-AP" 
-    ## [545] "33-AP"  "33-AP"  "33-AP"  "33-AP"  "36-UGT" "36-UGT" "36-UGT" "36-UGT"
-    ## [553] "36-UGT" "36-UGT" "36-UGT" "36-UGT" "36-UGT" "36-UGT" "36-UGT" "36-UGT"
-    ## [561] "36-UGT" "36-UGT" "36-UGT" "36-UGT" "36-UGT" "36-UGT" "36-UGT" "36-UGT"
-    ## [569] "36-UGT" "36-UGT" "36-UGT" "36-UGT" "36-UGT" "36-UGT" "36-UGT" "36-UGT"
-    ## [577] "36-UGT" "36-UGT" "36-UGT" "36-UGT" "36-UGT" "36-UGT" "36-UGT" "36-UGT"
-    ## [585] "36-UGT" "36-UGT" "36-UGT" "36-UGT" "36-UGT" "36-UGT" "36-UGT" "36-UGT"
-    ## [593] "36-UGT" "36-UGT" "36-UGT" "36-UGT" "36-UGT" "36-UGT" "36-UGT" "36-UGT"
-    ## [601] "36-UGT" "36-UGT" "36-UGT" "36-UGT" "36-UGT" "36-UGT" "36-UGT" "36-UGT"
-    ## [609] "36-UGT" "36-UGT" "36-UGT" "37-OT"  "37-OT"  "37-OT"  "37-OT"  "37-OT" 
-    ## [617] "37-OT"  "37-OT"  "37-OT"  "37-OT"  "37-OT"  "37-OT"  "37-OT"  "37-OT" 
-    ## [625] "37-OT"  "37-OT"  "37-OT"  "37-OT"  "37-OT"  "37-OT"  "37-OT"  "37-OT" 
-    ## [633] "37-OT"  "37-OT"  "37-OT"  "37-OT"  "37-OT"  "37-OT"  "37-OT"  "37-OT" 
-    ## [641] "37-OT"  "37-OT"  "37-OT"  "37-OT"  "37-OT"  "37-OT"  "37-OT"  "37-OT" 
-    ## [649] "37-OT"  "37-OT"  "38-OCU" "38-OCU" "38-OCU" "38-OCU" "38-OCU" "38-OCU"
-    ## [657] "38-OCU" "38-OCU" "38-OCU" "38-OCU" "38-OCU" "38-OCU" "38-OCU" "38-OCU"
-    ## [665] "38-OCU" "38-OCU" "38-OCU" "38-OCU" "38-OCU" "38-OCU" "38-OCU" "38-OCU"
-    ## [673] "38-OCU" "38-OCU" "38-OCU" "40-KAG" "40-KAG" "40-KAG" "40-KAG" "40-KAG"
-    ## [681] "40-KAG" "40-KAG" "40-KAG" "40-KAG" "40-KAG" "40-KAG" "40-KAG" "40-KAG"
-    ## [689] "40-KAG" "40-KAG" "40-KAG" "40-KAG" "40-KAG" "40-KAG" "43-OS"  "43-OS" 
-    ## [697] "43-OS"  "43-OS"  "43-OS"  "43-OS"  "43-OS"  "43-OS"  "43-OS"  "43-OS" 
-    ## [705] "43-OS"  "43-OS"  "43-OS"  "43-OS"  "43-OS"  "43-OS"  "43-OS"  "43-OS" 
-    ## [713] "43-OS"  "43-OS"  "43-OS"  "43-OS"  "43-OS"  "43-OS"  "43-OS"  "43-OS" 
-    ## [721] "43-OS"  "43-OS"  "44-MK"  "44-MK"  "44-MK"  "44-MK"  "44-MK"  "44-MK" 
-    ## [729] "44-MK"  "44-MK"  "44-MK"  "44-MK"  "44-MK"  "44-MK"  "44-MK"  "44-MK" 
-    ## [737] "44-MK"  "44-MK"  "44-MK"  "44-MK"  "44-MK"  "44-MK"  "44-MK"  "44-MK" 
-    ## [745] "44-MK"  "44-MK"  "45-BKD" "45-BKD" "45-BKD" "45-BKD" "45-BKD" "45-BKD"
-    ## [753] "45-BKD" "45-BKD" "45-BKD" "45-BKD" "45-BKD" "45-BKD" "45-BKD" "45-BKD"
-    ## [761] "45-BKD" "45-BKD" "45-BKD" "45-BKD" "45-BKD" "45-BKD" "45-BKD" "45-BKD"
-    ## [769] "45-BKD" "45-BKD" "46-PT"  "46-PT"  "46-PT"  "46-PT"  "46-PT"  "46-PT" 
-    ## [777] "46-PT"  "46-PT"  "46-PT"  "46-PT"  "46-PT"  "46-PT"  "46-PT"  "46-PT" 
-    ## [785] "46-PT"  "46-PT"  "46-PT"  "46-PT"  "46-PT"  "46-PT"  "46-PT"  "46-PT" 
-    ## [793] "46-PT"  "46-PT"  "46-PT"  "47-BK"  "47-BK"  "47-BK"  "47-BK"  "47-BK" 
-    ## [801] "47-BK"  "47-BK"  "47-BK"  "47-BK"  "47-BK"  "47-BK"  "47-BK"  "47-BK" 
-    ## [809] "47-BK"  "47-BK"  "47-BK"  "47-BK"  "47-BK"  "47-BK"  "47-BK"  "47-BK" 
-    ## [817] "47-BK"  "47-BK"  "47-BK"  "47-BK"  "47-BK"  "47-BK"  "47-BK"  "47-BK" 
-    ## [825] "47-BK"  "47-BK"  "47-BK"  "47-BK"  "47-BK"  "47-BK"  "47-BK"  "48-BN" 
-    ## [833] "48-BN"  "48-BN"  "48-BN"  "48-BN"  "48-BN"  "48-BN"  "48-BN"  "48-BN" 
-    ## [841] "48-BN"  "48-BN"  "48-BN"  "48-BN"  "48-BN"  "48-BN"  "48-BN"  "48-BN" 
-    ## [849] "48-BN"  "48-BN"  "48-BN"  "48-BN"  "48-BN"  "48-BN"  "48-BN"  "48-BN" 
-    ## [857] "48-BN"  "48-BN"  "48-BN"  "48-BN"  "48-BN"  "48-BN" 
-    ## 
-    ## $south
-    ##    [1] "51-MF"  "51-MF"  "51-MF"  "51-MF"  "51-MF"  "51-MF"  "51-MF"  "51-MF" 
-    ##    [9] "51-MF"  "51-MF"  "51-MF"  "51-MF"  "51-MF"  "51-MF"  "51-MF"  "51-MF" 
-    ##   [17] "51-MF"  "51-MF"  "51-MF"  "51-MF"  "51-MF"  "51-MF"  "51-MF"  "51-MF" 
-    ##   [25] "52-KR"  "52-KR"  "52-KR"  "52-KR"  "52-KR"  "52-KR"  "52-KR"  "52-KR" 
-    ##   [33] "52-KR"  "52-KR"  "52-KR"  "52-KR"  "52-KR"  "52-KR"  "52-KR"  "52-KR" 
-    ##   [41] "52-KR"  "52-KR"  "52-KR"  "52-KR"  "52-KR"  "52-KR"  "52-KR"  "52-KR" 
-    ##   [49] "52-KR"  "52-KR"  "52-KR"  "52-KR"  "52-KR"  "52-KR"  "52-KR"  "52-KR" 
-    ##   [57] "52-KR"  "52-KR"  "52-KR"  "52-KR"  "54-MS"  "54-MS"  "54-MS"  "54-MS" 
-    ##   [65] "54-MS"  "54-MS"  "54-MS"  "54-MS"  "54-MS"  "54-MS"  "54-MS"  "54-MS" 
-    ##   [73] "54-MS"  "54-MS"  "54-MS"  "54-MS"  "54-MS"  "54-MS"  "54-MS"  "54-MS" 
-    ##   [81] "54-MS"  "54-MS"  "54-MS"  "54-MS"  "54-MS"  "55-KAF" "55-KAF" "55-KAF"
-    ##   [89] "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF"
-    ##   [97] "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF"
-    ##  [105] "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF"
-    ##  [113] "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF"
-    ##  [121] "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF"
-    ##  [129] "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF"
-    ##  [137] "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF"
-    ##  [145] "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF"
-    ##  [153] "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF"
-    ##  [161] "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF"
-    ##  [169] "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF"
-    ##  [177] "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF"
-    ##  [185] "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF"
-    ##  [193] "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF"
-    ##  [201] "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF"
-    ##  [209] "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF"
-    ##  [217] "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF"
-    ##  [225] "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF"
-    ##  [233] "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF"
-    ##  [241] "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF"
-    ##  [249] "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF"
-    ##  [257] "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF"
-    ##  [265] "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF"
-    ##  [273] "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF"
-    ##  [281] "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF"
-    ##  [289] "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF"
-    ##  [297] "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF"
-    ##  [305] "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF" "55-KAF"
-    ##  [313] "55-KAF" "56-MA"  "56-MA"  "56-MA"  "56-MA"  "56-MA"  "56-MA"  "56-MA" 
-    ##  [321] "56-MA"  "56-MA"  "56-MA"  "56-MA"  "56-MA"  "56-MA"  "56-MA"  "56-MA" 
-    ##  [329] "56-MA"  "56-MA"  "56-MA"  "56-MA"  "56-MA"  "56-MA"  "56-MA"  "56-MA" 
-    ##  [337] "56-MA"  "56-MA"  "56-MA"  "56-MA"  "56-MA"  "56-MA"  "56-MA"  "56-MA" 
-    ##  [345] "56-MA"  "56-MA"  "57-KG"  "57-KG"  "57-KG"  "57-KG"  "57-KG"  "57-KG" 
-    ##  [353] "57-KG"  "57-KG"  "57-KG"  "57-KG"  "57-KG"  "57-KG"  "57-KG"  "57-KG" 
-    ##  [361] "57-KG"  "57-KG"  "57-KG"  "57-KG"  "57-KG"  "57-KG"  "57-KG"  "57-KG" 
-    ##  [369] "57-KG"  "57-KG"  "57-KG"  "57-KG"  "57-KG"  "57-KG"  "57-KG"  "57-KG" 
-    ##  [377] "58-SS"  "58-SS"  "58-SS"  "58-SS"  "58-SS"  "58-SS"  "58-SS"  "58-SS" 
-    ##  [385] "58-SS"  "58-SS"  "58-SS"  "58-SS"  "58-SS"  "58-SS"  "58-SS"  "58-SS" 
-    ##  [393] "58-SS"  "58-SS"  "58-SS"  "58-SS"  "58-SS"  "58-SS"  "58-SS"  "58-SS" 
-    ##  [401] "58-SS"  "58-SS"  "58-SS"  "58-SS"  "58-SS"  "58-SS"  "58-SS"  "58-SS" 
-    ##  [409] "58-SS"  "58-SS"  "58-SS"  "58-SS"  "58-SS"  "58-SS"  "58-SS"  "59-EB" 
-    ##  [417] "59-EB"  "59-EB"  "59-EB"  "59-EB"  "59-EB"  "59-EB"  "59-EB"  "59-EB" 
-    ##  [425] "59-EB"  "59-EB"  "59-EB"  "59-EB"  "59-EB"  "59-EB"  "59-EB"  "59-EB" 
-    ##  [433] "59-EB"  "59-EB"  "59-EB"  "59-EB"  "59-EB"  "59-EB"  "59-EB"  "59-EB" 
-    ##  [441] "59-EB"  "59-EB"  "59-EB"  "59-EB"  "59-EB"  "59-EB"  "59-EB"  "59-EB" 
-    ##  [449] "59-EB"  "60-NA"  "60-NA"  "60-NA"  "60-NA"  "60-NA"  "60-NA"  "60-NA" 
-    ##  [457] "60-NA"  "60-NA"  "60-NA"  "60-NA"  "60-NA"  "60-NA"  "60-NA"  "60-NA" 
-    ##  [465] "60-NA"  "60-NA"  "60-NA"  "60-NA"  "60-NA"  "60-NA"  "60-NA"  "60-NA" 
-    ##  [473] "60-NA"  "60-NA"  "60-NA"  "60-NA"  "60-NA"  "60-NA"  "60-NA"  "60-NA" 
-    ##  [481] "60-NA"  "60-NA"  "61-KO"  "61-KO"  "61-KO"  "61-KO"  "61-KO"  "61-KO" 
-    ##  [489] "61-KO"  "61-KO"  "61-KO"  "61-KO"  "61-KO"  "61-KO"  "61-KO"  "61-KO" 
-    ##  [497] "61-KO"  "61-KO"  "61-KO"  "61-KO"  "61-KO"  "61-KO"  "61-KO"  "61-KO" 
-    ##  [505] "61-KO"  "61-KO"  "61-KO"  "61-KO"  "61-KO"  "61-KO"  "61-KO"  "61-KO" 
-    ##  [513] "61-KO"  "61-KO"  "61-KO"  "61-KO"  "61-KO"  "61-KO"  "61-KO"  "61-KO" 
-    ##  [521] "61-KO"  "61-KO"  "62-NS"  "62-NS"  "62-NS"  "62-NS"  "62-NS"  "62-NS" 
-    ##  [529] "62-NS"  "62-NS"  "62-NS"  "62-NS"  "62-NS"  "62-NS"  "62-NS"  "62-NS" 
-    ##  [537] "62-NS"  "62-NS"  "63-DB"  "63-DB"  "63-DB"  "63-DB"  "63-DB"  "63-DB" 
-    ##  [545] "63-DB"  "63-DB"  "63-DB"  "63-DB"  "63-DB"  "63-DB"  "63-DB"  "63-DB" 
-    ##  [553] "63-DB"  "63-DB"  "63-DB"  "63-DB"  "63-DB"  "63-DB"  "63-DB"  "63-DB" 
-    ##  [561] "63-DB"  "63-DB"  "63-DB"  "63-DB"  "63-DB"  "63-DB"  "63-DB"  "63-DB" 
-    ##  [569] "63-DB"  "63-DB"  "64-KL"  "64-KL"  "64-KL"  "64-KL"  "64-KL"  "64-KL" 
-    ##  [577] "64-KL"  "64-KL"  "64-KL"  "64-KL"  "64-KL"  "64-KL"  "64-KL"  "64-KL" 
-    ##  [585] "64-KL"  "64-KL"  "64-KL"  "64-KL"  "64-KL"  "64-KL"  "64-KL"  "64-KL" 
-    ##  [593] "64-KL"  "64-KL"  "64-KL"  "64-KL"  "64-KL"  "64-KL"  "64-KL"  "64-KL" 
-    ##  [601] "64-KL"  "64-KL"  "64-KL"  "64-KL"  "64-KL"  "64-KL"  "64-KL"  "64-KL" 
-    ##  [609] "64-KL"  "65-BZ"  "65-BZ"  "65-BZ"  "65-BZ"  "65-BZ"  "65-BZ"  "65-BZ" 
-    ##  [617] "65-BZ"  "65-BZ"  "65-BZ"  "65-BZ"  "65-BZ"  "65-BZ"  "65-BZ"  "65-BZ" 
-    ##  [625] "65-BZ"  "66-BY"  "66-BY"  "66-BY"  "66-BY"  "66-BY"  "66-BY"  "66-BY" 
-    ##  [633] "66-BY"  "66-BY"  "66-BY"  "66-BY"  "66-BY"  "66-BY"  "66-BY"  "66-BY" 
-    ##  [641] "66-BY"  "66-BY"  "66-BY"  "66-BY"  "66-BY"  "66-BY"  "66-BY"  "66-BY" 
-    ##  [649] "66-BY"  "66-BY"  "66-BY"  "66-BY"  "66-BY"  "66-BY"  "66-BY"  "66-BY" 
-    ##  [657] "66-BY"  "66-BY"  "66-BY"  "66-BY"  "66-BY"  "66-BY"  "66-BY"  "66-BY" 
-    ##  [665] "66-BY"  "66-BY"  "66-BY"  "66-BY"  "66-BY"  "66-BY"  "66-BY"  "66-BY" 
-    ##  [673] "66-BY"  "66-BY"  "66-BY"  "66-BY"  "66-BY"  "66-BY"  "66-BY"  "66-BY" 
-    ##  [681] "66-BY"  "66-BY"  "67-WAM" "67-WAM" "67-WAM" "67-WAM" "67-WAM" "67-WAM"
-    ##  [689] "67-WAM" "67-WAM" "67-WAM" "67-WAM" "67-WAM" "67-WAM" "68-LI"  "68-LI" 
-    ##  [697] "68-LI"  "68-LI"  "68-LI"  "68-LI"  "68-LI"  "68-LI"  "68-LI"  "68-LI" 
-    ##  [705] "68-LI"  "68-LI"  "68-LI"  "68-LI"  "68-LI"  "68-LI"  "68-LI"  "68-LI" 
-    ##  [713] "68-LI"  "68-LI"  "68-LI"  "68-LI"  "68-LI"  "68-LI"  "68-LI"  "68-LI" 
-    ##  [721] "68-LI"  "68-LI"  "68-LI"  "68-LI"  "68-LI"  "68-LI"  "68-LI"  "68-LI" 
-    ##  [729] "68-LI"  "68-LI"  "68-LI"  "68-LI"  "68-LI"  "68-LI"  "68-LI"  "69-BV" 
-    ##  [737] "69-BV"  "69-BV"  "69-BV"  "69-BV"  "69-BV"  "69-BV"  "69-BV"  "69-BV" 
-    ##  [745] "69-BV"  "69-BV"  "69-BV"  "69-BV"  "69-BV"  "69-BV"  "69-BV"  "69-BV" 
-    ##  [753] "69-BV"  "69-BV"  "69-BV"  "69-BV"  "69-BV"  "69-BV"  "69-BV"  "69-BV" 
-    ##  [761] "69-BV"  "69-BV"  "69-BV"  "69-BV"  "69-BV"  "69-BV"  "69-BV"  "69-BV" 
-    ##  [769] "69-BV"  "69-BV"  "69-BV"  "69-BV"  "69-BV"  "69-BV"  "69-BV"  "69-BV" 
-    ##  [777] "69-BV"  "69-BV"  "69-BV"  "69-BV"  "69-BV"  "69-BV"  "69-BV"  "69-BV" 
-    ##  [785] "69-BV"  "69-BV"  "69-BV"  "69-BV"  "69-BV"  "69-BV"  "69-BV"  "69-BV" 
-    ##  [793] "70-MGG" "70-MGG" "70-MGG" "70-MGG" "70-MGG" "70-MGG" "70-MGG" "70-MGG"
-    ##  [801] "70-MGG" "70-MGG" "70-MGG" "70-MGG" "70-MGG" "70-MGG" "70-MGG" "70-MGG"
-    ##  [809] "70-MGG" "70-MGG" "70-MGG" "70-MGG" "70-MGG" "70-MGG" "70-MGG" "70-MGG"
-    ##  [817] "70-MGG" "70-MGG" "70-MGG" "70-MGG" "70-MGG" "70-MGG" "70-MGG" "70-MGG"
-    ##  [825] "70-MGG" "70-MGG" "70-MGG" "70-MGG" "70-MGG" "70-MGG" "70-MGG" "70-MGG"
-    ##  [833] "70-MGG" "70-MGG" "70-MGG" "70-MGG" "70-MGG" "70-MGG" "70-MGG" "70-MGG"
-    ##  [841] "70-MGG" "70-MGG" "70-MGG" "70-MGG" "70-MGG" "70-MGG" "70-MGG" "70-MGG"
-    ##  [849] "71-BD"  "71-BD"  "71-BD"  "71-BD"  "71-BD"  "71-BD"  "71-BD"  "71-BD" 
-    ##  [857] "71-BD"  "71-BD"  "71-BD"  "71-BD"  "71-BD"  "71-BD"  "71-BD"  "71-BD" 
-    ##  [865] "71-BD"  "71-BD"  "71-BD"  "71-BD"  "71-BD"  "71-BD"  "71-BD"  "71-BD" 
-    ##  [873] "71-BD"  "71-BD"  "71-BD"  "71-BD"  "71-BD"  "71-BD"  "72-JN"  "72-JN" 
-    ##  [881] "72-JN"  "72-JN"  "72-JN"  "72-JN"  "72-JN"  "72-JN"  "72-JN"  "72-JN" 
-    ##  [889] "72-JN"  "72-JN"  "72-JN"  "72-JN"  "72-JN"  "72-JN"  "72-JN"  "72-JN" 
-    ##  [897] "72-JN"  "72-JN"  "72-JN"  "72-JN"  "72-JN"  "72-JN"  "72-JN"  "73-IGG"
-    ##  [905] "73-IGG" "73-IGG" "73-IGG" "73-IGG" "73-IGG" "73-IGG" "73-IGG" "73-IGG"
-    ##  [913] "73-IGG" "73-IGG" "73-IGG" "73-IGG" "73-IGG" "73-IGG" "73-IGG" "73-IGG"
-    ##  [921] "73-IGG" "73-IGG" "73-IGG" "73-IGG" "73-IGG" "73-IGG" "73-IGG" "73-IGG"
-    ##  [929] "73-IGG" "73-IGG" "73-IGG" "73-IGG" "73-IGG" "73-IGG" "73-IGG" "73-IGG"
-    ##  [937] "73-IGG" "73-IGG" "73-IGG" "73-IGG" "73-IGG" "73-IGG" "73-IGG" "73-IGG"
-    ##  [945] "73-IGG" "73-IGG" "73-IGG" "73-IGG" "73-IGG" "73-IGG" "73-IGG" "73-IGG"
-    ##  [953] "73-IGG" "73-IGG" "73-IGG" "73-IGG" "73-IGG" "73-IGG" "73-IGG" "73-IGG"
-    ##  [961] "73-IGG" "73-IGG" "73-IGG" "73-IGG" "73-IGG" "74-NAM" "74-NAM" "74-NAM"
-    ##  [969] "74-NAM" "74-NAM" "74-NAM" "74-NAM" "74-NAM" "74-NAM" "74-NAM" "74-NAM"
-    ##  [977] "74-NAM" "74-NAM" "74-NAM" "74-NAM" "75-KIS" "75-KIS" "75-KIS" "75-KIS"
-    ##  [985] "75-KIS" "75-KIS" "75-KIS" "75-KIS" "76-TB"  "76-TB"  "76-TB"  "76-TB" 
-    ##  [993] "76-TB"  "76-TB"  "76-TB"  "76-TB"  "76-TB"  "76-TB"  "76-TB"  "76-TB" 
-    ## [1001] "76-TB"  "76-TB"  "76-TB"  "76-TB"  "76-TB"  "76-TB"  "76-TB"  "76-TB" 
-    ## [1009] "76-TB"  "76-TB"  "76-TB"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK" 
-    ## [1017] "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK" 
-    ## [1025] "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK" 
-    ## [1033] "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK" 
-    ## [1041] "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK" 
-    ## [1049] "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK" 
-    ## [1057] "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK" 
-    ## [1065] "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK" 
-    ## [1073] "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK" 
-    ## [1081] "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK" 
-    ## [1089] "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK" 
-    ## [1097] "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK" 
-    ## [1105] "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK" 
-    ## [1113] "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK" 
-    ## [1121] "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK"  "78-OK" 
-    ## [1129] "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU" 
-    ## [1137] "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU" 
-    ## [1145] "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU" 
-    ## [1153] "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU" 
-    ## [1161] "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU" 
-    ## [1169] "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU" 
-    ## [1177] "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU" 
-    ## [1185] "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU" 
-    ## [1193] "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU" 
-    ## [1201] "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU" 
-    ## [1209] "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU" 
-    ## [1217] "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU" 
-    ## [1225] "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU" 
-    ## [1233] "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU" 
-    ## [1241] "79-BU"  "79-BU"  "79-BU"  "79-BU"  "79-BU"  "81-BUD" "81-BUD" "81-BUD"
-    ## [1249] "81-BUD" "81-BUD" "81-BUD" "81-BUD" "81-BUD" "81-BUD" "81-BUD" "81-BUD"
-    ## [1257] "81-BUD" "81-BUD" "81-BUD" "81-BUD" "81-BUD" "81-BUD" "81-BUD" "81-BUD"
-    ## [1265] "81-BUD" "81-BUD" "81-BUD" "81-BUD" "81-BUD" "82-BON" "82-BON" "82-BON"
-    ## [1273] "82-BON" "82-BON" "82-BON" "82-BON" "82-BON" "82-BON" "82-BON" "82-BON"
-    ## [1281] "82-BON" "82-BON" "82-BON" "82-BON" "82-BON" "82-BON" "82-BON" "82-BON"
-    ## [1289] "82-BON" "82-BON" "82-BON" "82-BON" "83-ND"  "83-ND"  "83-ND"  "83-ND" 
-    ## [1297] "83-ND"  "83-ND"  "83-ND"  "83-ND"  "83-ND"  "83-ND"  "83-ND"  "83-ND" 
-    ## [1305] "83-ND"  "83-ND"  "83-ND"  "83-ND"  "83-ND"  "83-ND"  "83-ND"  "83-ND" 
-    ## [1313] "83-ND"  "83-ND"  "83-ND"  "83-ND"  "83-ND"  "83-ND"  "83-ND"  "83-ND" 
-    ## [1321] "83-ND"  "83-ND"  "83-ND"  "83-ND"  "83-ND"  "83-ND"  "83-ND"  "83-ND" 
-    ## [1329] "83-ND"  "83-ND"  "83-ND"  "83-ND"  "84-MAN" "84-MAN" "84-MAN" "84-MAN"
-    ## [1337] "84-MAN" "84-MAN" "84-MAN" "84-MAN" "84-MAN" "84-MAN" "84-MAN" "84-MAN"
-    ## [1345] "84-MAN" "84-MAN" "84-MAN" "84-MAN" "84-MAN" "84-MAN" "84-MAN" "84-MAN"
-    ## [1353] "84-MAN" "84-MAN" "84-MAN" "84-MAN" "84-MAN" "84-MAN" "84-MAN" "84-MAN"
-    ## [1361] "84-MAN" "84-MAN" "84-MAN" "84-MAN" "84-MAN" "84-MAN" "84-MAN" "85-KSS"
-    ## [1369] "85-KSS" "85-KSS" "85-KSS" "85-KSS" "85-KSS" "85-KSS" "85-KSS" "85-KSS"
-    ## [1377] "85-KSS" "85-KSS" "85-KSS" "85-KSS" "85-KSS" "85-KSS" "85-KSS" "85-KSS"
-    ## [1385] "85-KSS" "85-KSS" "85-KSS" "85-KSS" "85-KSS" "85-KSS" "85-KSS" "85-KSS"
-    ## [1393] "85-KSS" "85-KSS" "85-KSS" "85-KSS" "85-KSS" "85-KSS" "85-KSS" "85-KSS"
-    ## [1401] "85-KSS" "86-SUB" "86-SUB" "86-SUB" "86-SUB" "86-SUB" "86-SUB" "86-SUB"
-    ## [1409] "86-SUB" "86-SUB" "86-SUB" "86-SUB" "86-SUB" "86-SUB" "86-SUB" "86-SUB"
-    ## [1417] "86-SUB" "86-SUB" "86-SUB" "86-SUB" "86-SUB" "86-SUB" "86-SUB" "86-SUB"
-    ## [1425] "86-SUB" "87-KAR" "87-KAR" "87-KAR" "87-KAR" "87-KAR" "87-KAR" "87-KAR"
-    ## [1433] "87-KAR" "87-KAR" "87-KAR" "87-KAR" "87-KAR" "87-KAR" "87-KAR" "87-KAR"
-    ## [1441] "87-KAR" "87-KAR" "87-KAR" "87-KAR" "87-KAR" "87-KAR" "87-KAR" "87-KAR"
-    ## [1449] "87-KAR"
-
-``` r
 # Report groupings and selected representative from each 5km cluster
 report_df <- data.frame(
   selected = names(report_list),
   group = sapply(report_list, function(x) paste(sort(unique(x)), collapse = ", ")),
   row.names = NULL
 )
-print(report_df)
+#print(report_df)
 ```
-
-    ##    selected                 group
-    ## 1    01-AIN                01-AIN
-    ## 2    02-GAN                02-GAN
-    ## 3    03-DUK         03-DUK, 04-OM
-    ## 4    05-BLA                05-BLA
-    ## 5    06-LEA                06-LEA
-    ## 6    07-OSG                07-OSG
-    ## 7     08-MY                 08-MY
-    ## 8    09-ORB                09-ORB
-    ## 9    10-PAG                10-PAG
-    ## 10   11-OYA                11-OYA
-    ## 11   12-OLO                12-OLO
-    ## 12   14-OKS        13-GOR, 14-OKS
-    ## 13   15-NGO                15-NGO
-    ## 14   16-PAW                16-PAW
-    ## 15   17-LAG                17-LAG
-    ## 16   18-BOL                18-BOL
-    ## 17   19-KTC                19-KTC
-    ## 18   20-TUM                20-TUM
-    ## 19    21-KT                 21-KT
-    ## 20   22-OMI                22-OMI
-    ## 21    23-PD                 23-PD
-    ## 22   24-KIL                24-KIL
-    ## 23   25-CHU                25-CHU
-    ## 24    26-OG                 26-OG
-    ## 25   27-OCA                27-OCA
-    ## 26   28-AKA                28-AKA
-    ## 27   30-OLE         29-KO, 30-OLE
-    ## 28   31-ACA                31-ACA
-    ## 29   32-APU                32-APU
-    ## 30    33-AP                 33-AP
-    ## 31   36-UGT 34-AMI, 35-DK, 36-UGT
-    ## 32    37-OT                 37-OT
-    ## 33   38-OCU         38-OCU, 39-OC
-    ## 34   40-KAG                40-KAG
-    ## 35    43-OS                 43-OS
-    ## 36    44-MK                 44-MK
-    ## 37   45-BKD                45-BKD
-    ## 38    46-PT                 46-PT
-    ## 39    47-BK                 47-BK
-    ## 40    48-BN                 48-BN
-    ## 41    51-MF                 51-MF
-    ## 42    52-KR         52-KR, 53-UWA
-    ## 43    54-MS                 54-MS
-    ## 44   55-KAF                55-KAF
-    ## 45    56-MA                 56-MA
-    ## 46    57-KG                 57-KG
-    ## 47    58-SS                 58-SS
-    ## 48    59-EB                 59-EB
-    ## 49    60-NA                 60-NA
-    ## 50    61-KO                 61-KO
-    ## 51    62-NS                 62-NS
-    ## 52    63-DB                 63-DB
-    ## 53    64-KL                 64-KL
-    ## 54    65-BZ                 65-BZ
-    ## 55    66-BY                 66-BY
-    ## 56   67-WAM                67-WAM
-    ## 57    68-LI                 68-LI
-    ## 58    69-BV                 69-BV
-    ## 59   70-MGG                70-MGG
-    ## 60    71-BD                 71-BD
-    ## 61    72-JN                 72-JN
-    ## 62   73-IGG                73-IGG
-    ## 63   74-NAM                74-NAM
-    ## 64   75-KIS                75-KIS
-    ## 65    76-TB          76-TB, 77-NB
-    ## 66    78-OK                 78-OK
-    ## 67    79-BU          79-BU, 80-SA
-    ## 68   81-BUD                81-BUD
-    ## 69   82-BON                82-BON
-    ## 70    83-ND                 83-ND
-    ## 71   84-MAN                84-MAN
-    ## 72   85-KSS                85-KSS
-    ## 73   86-SUB                86-SUB
-    ## 74   87-KAR                87-KAR
 
 Remove smaller sample size(s) of any 2-3 sites within 2 km of each
 other: 04-OM, 29-KO, 13-GOR, 34-AMI, 35-DK, 39-OC, 53-UWA, 77-NB, 80-SA
@@ -1549,7 +1186,12 @@ cse_south <- south_df
 cse_combined <- rbind(north_df, south_df)
 
 # Save to CSV
-#write.csv(cse_combined, "../input/Gff_11loci_67sites_cse.csv", row.names = FALSE)
+# DO NOT write to ../input/Gff_11loci_68sites_cse.csv or _67sites_cse.csv:
+# those are inputs to later scripts. To save a new version, uncomment and
+# give it a new name; it will refuse to overwrite an existing file.
+# out_cse <- "../input/Gff_11loci_67sites_cse_NEWNAME.csv"
+# if (file.exists(out_cse)) stop("Exists, not overwritten: ", out_cse)
+# write.csv(cse_combined, out_cse, row.names = FALSE)
 
 # View the first few rows
 head(cse_combined)
@@ -1644,20 +1286,11 @@ map_plot <- ggplot() +
   theme(
     # place legend at (x=0.95, y=0.50) relative to entire panel
     legend.position = c(1.3, 0.50),
+    legend.ticks = element_blank(),
     legend.background = element_rect(fill = alpha("white", 0.6), color = NA),
     legend.title = element_text(size = 9),
     legend.text = element_text(size = 8)
   )
-```
-
-    ## Warning: A numeric `legend.position` argument in `theme()` was deprecated in ggplot2
-    ## 3.5.0.
-    ## ℹ Please use the `legend.position.inside` argument of `theme()` instead.
-    ## This warning is displayed once every 8 hours.
-    ## Call `lifecycle::last_lifecycle_warnings()` to see where this warning was
-    ## generated.
-
-``` r
 # 7. Combine the two density plots (top) and the map (bottom)
 top_row <- plot_grid(
   plotlist = density_plots,
@@ -1676,7 +1309,7 @@ cse_figure <- plot_grid(
 cse_figure
 ```
 
-![](../figures/knitted_mds/density-1.png)<!-- -->
+![](../figures/knitted_mds/01-density-1.png)<!-- -->
 
 ``` r
 #dev.off()  
@@ -1838,7 +1471,7 @@ mtext(label_D, side = 3, line = 0.5, font = 2, adj = 0)
 abline(lm(as.vector(gen_dist_s) ~ as.vector(geo_dist_s)), col = "red")
 ```
 
-![](../figures/knitted_mds/ibd-1.png)<!-- -->
+![](../figures/knitted_mds/01-ibd-1.png)<!-- -->
 
 ``` r
 ibd_figure <- recordPlot()
@@ -1972,7 +1605,7 @@ mtext(label_D, side = 3, line = 0.5, font = 2, adj = 0)
 abline(lm(as.vector(gen_dist_s) ~ as.vector(geo_dist_s)), col = "red")
 ```
 
-![](../figures/knitted_mds/ibd-scaled-1.png)<!-- -->
+![](../figures/knitted_mds/01-ibd-scaled-1.png)<!-- -->
 
 ``` r
 ibd_figure <- recordPlot()
@@ -2018,7 +1651,7 @@ plot(mc_n, main = "Northern correlogram", xlab = "Distance class midpoint (km)",
 plot(mc_s, main = "Southern correlogram", xlab = "Distance class midpoint (km)", ylab = "Mantel’s r", font.main = 2)
 ```
 
-![](../figures/knitted_mds/ibd_correlogram-1.png)<!-- -->
+![](../figures/knitted_mds/01-ibd_correlogram-1.png)<!-- -->
 
 ``` r
 #dev.off() 
@@ -2062,7 +1695,7 @@ plot(cse_all$geo_km, cse_all$CSEdistance, col = "grey",pch = 19, xlab = "Geo. di
 abline(lm_ibd_all)
 ```
 
-![](../figures/knitted_mds/ibd%20all-1.png)<!-- -->
+![](../figures/knitted_mds/01-ibd-all-1.png)<!-- -->
 
 ``` r
 # north
@@ -2110,7 +1743,7 @@ plot(cse_north$geo_km, cse_north$CSEdistance, col = "#8d55ad",pch = 19, xlab = "
 abline(lm_ibd_n, lt = 2)
 ```
 
-![](../figures/knitted_mds/ibd%20all-2.png)<!-- -->
+![](../figures/knitted_mds/01-ibd-all-2.png)<!-- -->
 
 ``` r
 # south
@@ -2158,7 +1791,7 @@ plot(cse_south$geo_km, cse_south$CSEdistance, col = "#e66101",pch = 19, xlab = "
 abline(lm_ibd_s, lt = 3)
 ```
 
-![](../figures/knitted_mds/ibd%20all-3.png)<!-- -->
+![](../figures/knitted_mds/01-ibd-all-3.png)<!-- -->
 
 ``` r
 # Plot them all together
@@ -2168,7 +1801,7 @@ abline(lm_ibd_n, lt = 2)
 abline(lm_ibd_s, lt = 3)
 ```
 
-![](../figures/knitted_mds/ibd%20all-4.png)<!-- -->
+![](../figures/knitted_mds/01-ibd-all-4.png)<!-- -->
 
 ``` r
 library(ggplot2)
@@ -2203,17 +1836,144 @@ p <- ggplot() +
   theme(legend.position = "right")
 
 #pdf("../figures/IBD-all-n-s.pdf", width = 6.5, height = 5)
-png("../figures/IBD-all-n-s.png", width = 650, height = 500, bg = "transparent")
-p
+# Saved figure is only written if it does not exist yet.
+# For a revised version, change the file name (e.g. IBD-all-n-s_v2.png).
+ibd_png <- "../figures/IBD-all-n-s.png"
+if (!file.exists(ibd_png)) {
+  png(ibd_png, width = 650, height = 500, bg = "transparent")
+  print(p)
+  dev.off()
+} else {
+  message("Exists, not overwritten: ", ibd_png)
+}
 ```
 
-    ## `geom_smooth()` using formula = 'y ~ x'
-    ## `geom_smooth()` using formula = 'y ~ x'
-    ## `geom_smooth()` using formula = 'y ~ x'
+    ## Exists, not overwritten: ../figures/IBD-all-n-s.png
 
 ``` r
-dev.off()
+p  # still shown in the knitted report
 ```
 
-    ## png 
-    ##   2
+    ## `geom_smooth()` using formula = 'y ~ x'
+
+    ## `geom_smooth()` using formula = 'y ~ x'
+    ## `geom_smooth()` using formula = 'y ~ x'
+
+![](../figures/knitted_mds/01-ibd-all-n-s-ggplot-1.png)<!-- -->
+
+# Linearized FST (alternative genetic distance, for comparison with CSE)
+
+Pairwise Weir & Cockerham (1984) FST between the 67 modelled sites,
+linearized as FST/(1 − FST) (reviewer request). Self-contained: re-reads
+the genotypes and uses **all** individuals at each site (no random
+subsampling), so the result is reproducible; the Weir & Cockerham
+estimator corrects for unequal sample sizes. Reads the modelled pairs
+from `../data/final_CSE_table.csv` (read only) and writes a separate
+file, `../input/Gff_FST_linearized.csv` (site1, site2, cluster, FST,
+FST_lin). The model fitted to linearized FST is in `05_RFmodel_CSE.Rmd`,
+section 10.
+
+## Compute and save (runs on the first knit only; may take 10–30 minutes)
+
+If `../input/Gff_FST_linearized.csv` already exists, this chunk skips
+the computation, so later knits are fast and never overwrite it.
+
+``` r
+fst_file <- "../input/Gff_FST_linearized.csv"
+
+if (!file.exists(fst_file)) {
+  # genotypes, with site as population
+  Gff.genind <- read.genepop("../input/Gff_11loci_allsites_genepop.gen", ncode = 3)
+  Gff <- read.csv("../input/Gff_11loci_allsites_indinfo.txt", header = TRUE, sep = "\t")
+  pop(Gff.genind) <- as.factor(Gff$SiteCode)
+
+  # modelled site pairs
+  final_cse <- read.csv("../data/final_CSE_table.csv")
+  final_sites <- sort(unique(c(final_cse$site1, final_cse$site2)))
+
+  # all individuals at the 67 modelled sites
+  gen_fst <- Gff.genind[pop(Gff.genind) %in% final_sites]
+  pop(gen_fst) <- droplevels(pop(gen_fst))
+
+  # pairwise Weir & Cockerham FST
+  fst_mat <- as.matrix(pairwise.WCfst(genind2hierfstat(gen_fst)))
+
+  # keep the 1,091 modelled pairs; FST columns only
+  fst_pairs <- final_cse %>%
+    transmute(site1, site2, cluster = cluster1,
+              FST     = fst_mat[cbind(site1, site2)],
+              FST_lin = FST / (1 - FST))
+
+  write.csv(fst_pairs, fst_file, row.names = FALSE)
+} else {
+  message("Exists, not recomputed: ", fst_file)
+}
+```
+
+    ## 
+    ##  Converting data from a Genepop .gen file to a genind object... 
+    ## 
+    ## 
+    ## File description:  Glossina fuscipes fuscipes Uganda, all sites, 11 loci, GpCAG133 has a lot of missing data 
+    ## 
+    ## ...done.
+
+## Compare CSE and linearized FST (Supplementary Table)
+
+``` r
+fst_pairs <- read.csv("../input/Gff_FST_linearized.csv")
+final_cse <- read.csv("../data/final_CSE_table.csv")
+
+# join CSE in memory only
+d_all <- inner_join(fst_pairs, final_cse[, c("site1", "site2", "CSE")], by = c("site1", "site2"))
+stopifnot(nrow(d_all) == 1091)
+
+# symmetric distance matrix from a pair table, for Mantel tests
+pair_matrix <- function(d, value) {
+  s <- sort(unique(c(d$site1, d$site2)))
+  m <- matrix(0, length(s), length(s), dimnames = list(s, s))
+  m[cbind(d$site1, d$site2)] <- d[[value]]
+  m[cbind(d$site2, d$site1)] <- d[[value]]
+  as.dist(m)
+}
+
+set.seed(20261210)
+cse_fst_table <- bind_rows(lapply(c("north", "south"), function(cl) {
+  d <- d_all[d_all$cluster == cl, ]
+  mt <- mantel(pair_matrix(d, "CSE"), pair_matrix(d, "FST_lin"),
+               method = "pearson", permutations = 999)
+  data.frame(
+    cluster      = cl,
+    n_sites      = length(unique(c(d$site1, d$site2))),
+    n_pairs      = nrow(d),
+    CSE_mean     = mean(d$CSE),
+    CSE_range    = sprintf("%.2f-%.2f", min(d$CSE), max(d$CSE)),
+    FSTlin_mean  = mean(d$FST_lin),
+    FSTlin_range = sprintf("%.3f-%.3f", min(d$FST_lin), max(d$FST_lin)),
+    Pearson_r    = cor(d$CSE, d$FST_lin),
+    Spearman_rho = cor(d$CSE, d$FST_lin, method = "spearman"),
+    Mantel_r     = mt$statistic,
+    Mantel_p     = mt$signif
+  )
+}))
+cse_fst_table
+```
+
+    ##   cluster n_sites n_pairs  CSE_mean CSE_range FSTlin_mean FSTlin_range
+    ## 1   north      35     595 0.3739057 0.16-0.57  0.08986051 -0.009-0.394
+    ## 2   south      32     496 0.4218868 0.14-0.68  0.18855651 -0.003-0.817
+    ##   Pearson_r Spearman_rho  Mantel_r Mantel_p
+    ## 1 0.8583520    0.8984897 0.8583520    0.001
+    ## 2 0.7181811    0.7451977 0.7181811    0.001
+
+``` r
+ggplot(d_all, aes(x = CSE, y = FST_lin, color = cluster)) +
+  geom_point(alpha = 0.5) +
+  geom_smooth(method = "lm", se = FALSE) +
+  labs(x = "CSE", y = "Linearized FST, FST/(1 - FST)", color = "Cluster") +
+  theme_classic()
+```
+
+    ## `geom_smooth()` using formula = 'y ~ x'
+
+![](../figures/knitted_mds/01-fst-compare-1.png)<!-- -->

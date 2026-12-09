@@ -1,3 +1,28 @@
+# 00_BIOCLIM_Uganda.R -- ARCHIVED RECORD, NOT RE-RUN ----------------------
+# This is the script as originally run on the Yale cluster
+# (paths under /home/fas/caccone/apb56/). It is kept unchanged below as a
+# record of how the seasonal bioclim layers were made. It is not part of the
+# re-runnable pipeline and cannot run on CHPC (inputs are not there, and it
+# uses rgdal, which no longer installs on current R).
+#
+# Its outputs, as used downstream (read by 04_extract_envvar.Rmd):
+#   data/processed/UgandaBiovarsSeasonalAllYears.tif
+#   data/forecasts/UgandaBiovarsSeasonalFuture.tif
+#
+# What the code does (for the Methods):
+#   * Input: CHELSA V1.2.1 monthly mean temperature and precipitation,
+#     2008-2013, clipped to Uganda + Kenya; future = CHELSA CMIP5 RCP4.5
+#     2041-2060 (temperature x10 to match V1.2.1 units).
+#   * Seasons: WS1 Apr-May, DS1 Jun-Jul, WS2 Aug-Sep, DS2 Oct-Mar.
+#   * Each season value is the MEAN of its monthly values, so the
+#     precipitation variables (BIO16S-BIO19S) are mean monthly precipitation
+#     within the season, not season totals.
+#   * The wettest/driest/warmest/coldest season is chosen once for the whole
+#     region (sum over all cells), not separately for each pixel as in
+#     WorldClim/dismo BIO8-BIO19. Every pixel uses the same season.
+#   * Variables are computed for each year, then averaged over 2008-2013.
+# -------------------------------------------------------------------------
+
 library(raster)
 library(rgdal)
 

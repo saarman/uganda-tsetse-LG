@@ -9,12 +9,12 @@ knit: (function(input, ...) {
     rmarkdown::render(
       input,
       output_dir = "../scripts_knitted_md", 
-      envir = globalenv()
+      envir = new.env()
     )
   })
 ---
 
-```{r setup, include=FALSE}
+```{r 01-setup, include=FALSE}
 knitr::opts_chunk$set(
   echo = TRUE,
   # Saves PNGs to the root /figures folder
@@ -50,7 +50,7 @@ RStudio Configuration:
 - **CSV**  
   - `../input/Gff_11loci_68sites_cse.csv` (combined CSE table, if written)  
   
-```{r libraries, warning=FALSE, results=FALSE, message=FALSE}
+```{r 01-libraries, warning=FALSE, results=FALSE, message=FALSE}
 library(adegenet)
 library(geosphere)
 library(igraph)
@@ -68,9 +68,12 @@ library(cowplot)
 library(viridis)
 library(ade4)
 library(vegan)
+
+# reset the default ggplot theme (guards against packages that set an outdated one)
+theme_set(theme_grey())
 ```
 # Importing data as genind object from .gen
-```{r genind}
+```{r 01-genind}
 # 1. Genepop .gen file "./input/Gff_11loci_allsites_genepop.gen" 
 Gff.genind <- read.genepop("../input/Gff_11loci_allsites_genepop.gen", ncode = 3)
 
@@ -87,7 +90,7 @@ summary(Gff.genind)
 # Visualize genetic variation with PCA  
 
 All samples:
-```{r pca-all}
+```{r 01-pca-all}
 # replace NAs with locus means for PCA
 gen_tab <- tab(Gff.genind, NA.method = "mean")  
 
@@ -158,12 +161,12 @@ legend("center",
 #dev.off()
 ```
 # Considering K=2 by Evano method
-```{r k2}
+```{r 01-k2}
 # Add K2 cluster combining "south" and "west" into "south"
 Gff$K2 <- ifelse(Gff$SiteMajCluster %in% c("south", "west"), "south", Gff$SiteMajCluster)
 ```
 PCA for each K2 clusters separately
-```{r pca-k2}
+```{r 01-pca-k2}
 # PCA for each K2 cluster separately
 for (region in c("north","south")) {
   genind_sub <- Gff.genind[pop(Gff.genind) %in% Gff$SiteCode[Gff$K2 == region]]
@@ -238,7 +241,7 @@ Filter out 50-KB because it is so geographically separate and Beadell's mtDNA se
 
 Filtering for only largest/most complete genetic sample from each 5 km radius for gps within each Gff$SiteMajCluster independently so that we get best samples from both north and south of the river/Lake Kyoga dividing north and south. 
 
-```{r distm}
+```{r 01-distm}
 # Create filtered copy of Gff excluding 'nogroup'
 Gff_filt <- Gff[Gff$Cluster != "nogroup", ]
 
@@ -298,7 +301,7 @@ report_df <- data.frame(
 Remove smaller sample size(s) of any 2-3 sites within 2 km of each other: 04-OM, 29-KO, 13-GOR, 34-AMI, 35-DK, 39-OC, 53-UWA, 77-NB, 80-SA
 
 Brings total site count down to 75.
-```{r count}
+```{r 01-count}
 Gff.genind_rf # group size 8-236
 table(pop(Gff.genind_rf))
 ```
@@ -306,7 +309,7 @@ Too imbalanced...
   - Downsample 55-KAF, 78-OK, 79-BU to N individuals (e.g., 50)
   - Remove sites with fewer than n=15
   
-```{r balance}
+```{r 01-balance}
 # Set thresholds
 min_n <- 15
 max_n <- 50
@@ -342,7 +345,7 @@ Now 68 pops with group size ranges from 15-50.
 # Genetic diversity  
 
 Estimate allelic richness (standardized/rarefied) with pegas  
-```{r ar}
+```{r 01-ar}
 genind_hf <- genind2hierfstat(Gff.genind_rf)
 
 # This function rarefies allelic richness to the smallest sample size
@@ -353,7 +356,7 @@ mean_ar <- colMeans(allelic_richness$Ar, na.rm = TRUE)
 mean_ar
 ``` 
 Most diversity stats use poppr  
-```{r poppr}
+```{r 01-poppr}
 # Compute per-population stats
 div_stats <- poppr(Gff.genind_rf)
 
@@ -361,7 +364,7 @@ div_stats <- poppr(Gff.genind_rf)
 div_stats
 ```
 Hierfstat, separating by pop and rarefying to min samples size with 100 replications with own code:
-```{r rarefy}
+```{r 01-rarefy}
 # Set rarefaction parameters
 # Minimum number of individuals per population to include
 min_n <- 15
@@ -419,7 +422,7 @@ summary_df <- data.frame(
 )
 ```
 Compile results from the three code chunks into one data frame  
-```{r compile}
+```{r 01-compile}
 # Convert allelic richness (mean_ar) to a data frame
 ar_df <- data.frame(
   Population = names(mean_ar),
@@ -450,7 +453,7 @@ print(summary_df)
 # Cavalli-Sforza and Edwards' Distance (CSE) 
 
 Pairwise for all sites
-```{r all}
+```{r 01-all}
 # Subset genind and metadata for all sites
 meta_sub <- Gff_rf[Gff_rf$K2 %in% c("north", "south"), ]
 gen_sub <- Gff.genind_rf[pop(Gff.genind_rf) %in% meta_sub$SiteCode]
@@ -466,7 +469,7 @@ cse_all <- as.matrix(cse_dist)
 ```
 
 Pairwise within cluster "north"
-```{r north}
+```{r 01-north}
 # Subset genind and metadata
 meta_sub <- Gff_rf[Gff_rf$K2 == "north", ]
 gen_sub <- Gff.genind_rf[pop(Gff.genind_rf) %in% meta_sub$SiteCode]
@@ -482,7 +485,7 @@ cse_north <- as.matrix(cse_dist)
 ```
   
 Pairwise within cluster "south"  
-```{r south}
+```{r 01-south}
 # Subset genind and metadata
 meta_sub <- Gff_rf[Gff_rf$K2 == "south", ]
 gen_sub <- Gff.genind_rf[pop(Gff.genind_rf) %in% meta_sub$SiteCode]
@@ -498,7 +501,7 @@ cse_south <- as.matrix(cse_dist)
 ```
   
 Combine CSE output into a single dataframe for downstream analysis:  
-```{r cse}
+```{r 01-cse}
 
 # Create a metadata data frame for coordinates and cluster
 meta_coords <- unique(Gff_rf[, c("SiteCode", "SiteLat", "SiteLong", "K2")])
@@ -624,14 +627,19 @@ cse_south <- south_df
 cse_combined <- rbind(north_df, south_df)
 
 # Save to CSV
-#write.csv(cse_combined, "../input/Gff_11loci_67sites_cse.csv", row.names = FALSE)
+# DO NOT write to ../input/Gff_11loci_68sites_cse.csv or _67sites_cse.csv:
+# those are inputs to later scripts. To save a new version, uncomment and
+# give it a new name; it will refuse to overwrite an existing file.
+# out_cse <- "../input/Gff_11loci_67sites_cse_NEWNAME.csv"
+# if (file.exists(out_cse)) stop("Exists, not overwritten: ", out_cse)
+# write.csv(cse_combined, out_cse, row.names = FALSE)
 
 # View the first few rows
 head(cse_combined)
 ```
 
 Create density plots of CSEdistance for each cluster  
-```{r density}
+```{r 01-density, error = TRUE}
 # Capitalize or rename cluster labels (“Northern”/“Southern”)
 cse_combined <- cse_combined %>%
   mutate(
@@ -703,6 +711,7 @@ map_plot <- ggplot() +
   theme(
     # place legend at (x=0.95, y=0.50) relative to entire panel
     legend.position = c(1.3, 0.50),
+    legend.ticks = element_blank(),
     legend.background = element_rect(fill = alpha("white", 0.6), color = NA),
     legend.title = element_text(size = 9),
     legend.text = element_text(size = 8)
@@ -727,7 +736,7 @@ cse_figure
 ```
 
 # Isolation by Distance & Mantel tests  
-```{r ibd}
+```{r 01-ibd}
 # Estimate km distance
 # Isolation by Distance & Mantel tests  
 # Estimate km distance directly on existing objects
@@ -858,7 +867,7 @@ ibd_figure
 #dev.off()
 ```
 # Isolation by Distance & Mantel tests for scaled CSE
-```{r ibd-scaled}
+```{r 01-ibd-scaled}
 max_CSE <- max(cse_combined$CSEdistance, na.rm = TRUE)
 cse_combined$CSE_scaled <- cse_combined$CSEdistance / max_CSE
 
@@ -961,7 +970,7 @@ ibd_figure
 ```
 
 # Mantel Correlogram  
-```{r ibd_correlogram, warning=FALSE, message=FALSE}
+```{r 01-ibd_correlogram, warning=FALSE, message=FALSE}
 library(vegan)
 # define your exact breakpoints (in km)
 breaks <- c(0, 5, 10, 20, 40, 50, 100, 200, 300, 400, 500)
@@ -998,7 +1007,7 @@ plot(mc_s, main = "Southern correlogram", xlab = "Distance class midpoint (km)",
 # Plot IBD for presentations, CSE vs km, CSE vs log10(km)
 
 All pairs, including pairs between clusters, and also within clusters
-```{r ibd all}
+```{r 01-ibd-all}
 # colors
 colors <- c("north" = "#1f78b4", "south" = "#e66101")
 colors <- c("all" = "grey", "north" = "#8d55ad", "south" = "#e66101")
@@ -1028,7 +1037,7 @@ abline(lm_ibd_n, lt = 2)
 abline(lm_ibd_s, lt = 3)
 ```
 
-```{r }
+```{r 01-ibd-all-n-s-ggplot}
 library(ggplot2)
 
 # consistent palette
@@ -1061,11 +1070,98 @@ p <- ggplot() +
   theme(legend.position = "right")
 
 #pdf("../figures/IBD-all-n-s.pdf", width = 6.5, height = 5)
-png("../figures/IBD-all-n-s.png", width = 650, height = 500, bg = "transparent")
-p
-dev.off()
+# Saved figure is only written if it does not exist yet.
+# For a revised version, change the file name (e.g. IBD-all-n-s_v2.png).
+ibd_png <- "../figures/IBD-all-n-s.png"
+if (!file.exists(ibd_png)) {
+  png(ibd_png, width = 650, height = 500, bg = "transparent")
+  print(p)
+  dev.off()
+} else {
+  message("Exists, not overwritten: ", ibd_png)
+}
+p  # still shown in the knitted report
 ```
 
+# Linearized FST (alternative genetic distance, for comparison with CSE)
+Pairwise Weir & Cockerham (1984) FST between the 67 modelled sites, linearized as FST/(1 − FST) (reviewer request). Self-contained: re-reads the genotypes and uses **all** individuals at each site (no random subsampling), so the result is reproducible; the Weir & Cockerham estimator corrects for unequal sample sizes. Reads the modelled pairs from `../data/final_CSE_table.csv` (read only) and writes a separate file, `../input/Gff_FST_linearized.csv` (site1, site2, cluster, FST, FST_lin). The model fitted to linearized FST is in `05_RFmodel_CSE.Rmd`, section 10.
 
+## Compute and save (runs on the first knit only; may take 10–30 minutes)
+If `../input/Gff_FST_linearized.csv` already exists, this chunk skips the computation, so later knits are fast and never overwrite it.
+```{r 01-fst-compute}
+fst_file <- "../input/Gff_FST_linearized.csv"
 
+if (!file.exists(fst_file)) {
+  # genotypes, with site as population
+  Gff.genind <- read.genepop("../input/Gff_11loci_allsites_genepop.gen", ncode = 3)
+  Gff <- read.csv("../input/Gff_11loci_allsites_indinfo.txt", header = TRUE, sep = "\t")
+  pop(Gff.genind) <- as.factor(Gff$SiteCode)
 
+  # modelled site pairs
+  final_cse <- read.csv("../data/final_CSE_table.csv")
+  final_sites <- sort(unique(c(final_cse$site1, final_cse$site2)))
+
+  # all individuals at the 67 modelled sites
+  gen_fst <- Gff.genind[pop(Gff.genind) %in% final_sites]
+  pop(gen_fst) <- droplevels(pop(gen_fst))
+
+  # pairwise Weir & Cockerham FST
+  fst_mat <- as.matrix(pairwise.WCfst(genind2hierfstat(gen_fst)))
+
+  # keep the 1,091 modelled pairs; FST columns only
+  fst_pairs <- final_cse %>%
+    transmute(site1, site2, cluster = cluster1,
+              FST     = fst_mat[cbind(site1, site2)],
+              FST_lin = FST / (1 - FST))
+
+  write.csv(fst_pairs, fst_file, row.names = FALSE)
+} else {
+  message("Exists, not recomputed: ", fst_file)
+}
+```
+
+## Compare CSE and linearized FST (Supplementary Table)
+```{r 01-fst-compare}
+fst_pairs <- read.csv("../input/Gff_FST_linearized.csv")
+final_cse <- read.csv("../data/final_CSE_table.csv")
+
+# join CSE in memory only
+d_all <- inner_join(fst_pairs, final_cse[, c("site1", "site2", "CSE")], by = c("site1", "site2"))
+stopifnot(nrow(d_all) == 1091)
+
+# symmetric distance matrix from a pair table, for Mantel tests
+pair_matrix <- function(d, value) {
+  s <- sort(unique(c(d$site1, d$site2)))
+  m <- matrix(0, length(s), length(s), dimnames = list(s, s))
+  m[cbind(d$site1, d$site2)] <- d[[value]]
+  m[cbind(d$site2, d$site1)] <- d[[value]]
+  as.dist(m)
+}
+
+set.seed(20261210)
+cse_fst_table <- bind_rows(lapply(c("north", "south"), function(cl) {
+  d <- d_all[d_all$cluster == cl, ]
+  mt <- mantel(pair_matrix(d, "CSE"), pair_matrix(d, "FST_lin"),
+               method = "pearson", permutations = 999)
+  data.frame(
+    cluster      = cl,
+    n_sites      = length(unique(c(d$site1, d$site2))),
+    n_pairs      = nrow(d),
+    CSE_mean     = mean(d$CSE),
+    CSE_range    = sprintf("%.2f-%.2f", min(d$CSE), max(d$CSE)),
+    FSTlin_mean  = mean(d$FST_lin),
+    FSTlin_range = sprintf("%.3f-%.3f", min(d$FST_lin), max(d$FST_lin)),
+    Pearson_r    = cor(d$CSE, d$FST_lin),
+    Spearman_rho = cor(d$CSE, d$FST_lin, method = "spearman"),
+    Mantel_r     = mt$statistic,
+    Mantel_p     = mt$signif
+  )
+}))
+cse_fst_table
+
+ggplot(d_all, aes(x = CSE, y = FST_lin, color = cluster)) +
+  geom_point(alpha = 0.5) +
+  geom_smooth(method = "lm", se = FALSE) +
+  labs(x = "CSE", y = "Linearized FST, FST/(1 - FST)", color = "Cluster") +
+  theme_classic()
+```

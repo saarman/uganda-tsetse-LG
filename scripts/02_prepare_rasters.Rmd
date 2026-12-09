@@ -9,12 +9,12 @@ knit: (function(input, ...) {
     rmarkdown::render(
       input,
       output_dir = "../scripts_knitted_md", 
-      envir = globalenv()
+      envir = new.env()
     )
   })
 ---
 
-```{r setup, include=FALSE}
+```{r 02-setup, include=FALSE}
 knitr::opts_chunk$set(
   echo = TRUE,
   # Saves PNGs to the root /figures folder
@@ -31,7 +31,7 @@ RStudio Configuration:
   
 
 # 1. Setup
-```{r libraries, warning=FALSE, results=FALSE, message=FALSE}
+```{r 02-libraries, warning=FALSE, results=FALSE, message=FALSE}
 # load only required packages
 library(raster)
 library(sf)
@@ -60,6 +60,10 @@ ext(pixels_raster)
   - `../data_dir/raw/Uganda_rivers_shape.shp` (Uganda river shapefile (plus .dbf, .shx, .prj))
 
 # Outputs
+All `writeRaster()` lines below are commented out on purpose: these files already
+exist in `data/processed/` and are used downstream. Do not uncomment them without
+changing the file name, or the published layers will be overwritten.
+
   - `../data_dir/processed/sample_kernel_density_40km.tif` # 40 km sampling density
   - `../data_dir/processed/sample_kernel_density_20km.tif` # 20 km sampling density
   - `../data_dir/processed/sample_kernel_density_10km.tif` # 10 km sampling density
@@ -73,7 +77,7 @@ ext(pixels_raster)
   - `../data_dir/processed/geo_dist_uniform.tif` # uniform geographic distance raster  
 
 # 2. Sampling Kernel Density
-```{r sampling}
+```{r 02-sampling}
 # Read pairwise CSE data and extract unique coordinates
 pairs <- read.csv("../input/Gff_11loci_68sites_cse.csv", header = TRUE)
 coords_df <- unique(rbind(
@@ -174,7 +178,7 @@ plot(sampling_kd, axes = FALSE, box = FALSE, frame.plot = FALSE, main = "Samplin
 
 # 3. River (and Lake Edge) Kernel Density
 
-```{r rivers, warning=FALSE, results=FALSE, message=FALSE}
+```{r 02-rivers, warning=FALSE, results=FALSE, message=FALSE}
 # Read lakes https://www.naturalearthdata.com/downloads/10m-physical-vectors/
 lakes_ne <- st_read(file.path(data_dir,"raw/ne_10m_lakes.shp")) # After downloading and unzipping
 lakes_ne <- st_transform(lakes_ne, crs = crs_geo)
@@ -332,7 +336,7 @@ plot(river_kd, axes = FALSE, box = FALSE, frame.plot = FALSE, main = "Rivers 1 k
 ```
 
 # 4. Lake binary mask (using target_lakes)
-```{r lakes}
+```{r 02-lakes}
 # target_lakes: sf of lake polygons already filtered to our extent
 # Convert to Spatial for rasterization
 target_lakes_sp <- as(target_lakes, "Spatial")
@@ -352,7 +356,7 @@ plot(lake_binary, axes = FALSE, box = FALSE, frame.plot = FALSE, main = "Lakes")
 
 ```
 # 5. Uniform geographic distance layer
-```{r geodist}
+```{r 02-geodist}
 # Copy the template and set every value to 1
 geo_dist <- pixels_raster
 values(geo_dist) <- 1
