@@ -32,14 +32,14 @@ RStudio Configuration:
 # Overview
 Tests whether the least-cost paths used to summarize the environment should be updated iteratively (Supplementary Figure S6). Iteration 1 uses the lake-avoiding paths from `03`. Each later iteration builds new least-cost paths across the previous iteration's predicted surface, re-extracts the environment along them, and refits the random forest.
 
-**Knitting never overwrites results.** The iteration loop is `eval = FALSE` (about 3 hours). Its outputs go into a new folder, `results_dir/lcp_iterations/`, and the loop stops if that folder already exists. The first run (April 2026) wrote its outputs directly into `results_dir`; the review section reads the new folder if it exists and falls back to those earlier files otherwise.
+**Knitting never overwrites results.** The iteration loop is `eval = FALSE` (about 3 hours); the saved results are read on knit. When run, the loop writes to `results_dir/lcp_iterations/` and stops if that folder already exists.
 
 # Inputs
   - `../input/Gff_11loci_68sites_cse.csv` - pairwise CSE table with site coordinates
   - `data_dir/processed/env_stack.grd` - environmental stack, from `04`
   - `data_dir/processed/LC_paths.shp` - lake-avoiding least-cost paths, from `03` (iteration 1)
 
-# Outputs (in `results_dir/lcp_iterations/`)
+# Outputs (in `results_dir`; a new run writes to `results_dir/lcp_iterations/`)
   - `Gff_cse_envCostPaths_iter{1-10}.csv` - environmental summaries along each iteration's paths
   - `rf_mean_full_tuned_iter{1-10}.rds` - random forest for each iteration
   - `fullRF_CSE_iter{1-10}.tif` - predicted surface for each iteration (lakes set to the maximum value)
@@ -234,10 +234,9 @@ for (iter in seq_len(n_iter)) {
 summary_file <- file.path(iter_dir, "iterative_rf_summary.csv")
 fig_dir <- iter_dir
 if (!file.exists(summary_file)) {
-  # first run (April 2026), saved directly in results_dir
+  # saved results in results_dir
   summary_file <- file.path(results_dir, "iterative_rf_summary.csv")
   fig_dir <- NULL
-  message("Using the April 2026 run: ", summary_file)
 }
 iter_summary <- read.csv(summary_file)
 iter_summary
@@ -268,4 +267,3 @@ if (!is.null(fig_dir)) {
 
 # Conclusion
 Iterative updating of least-cost paths based on model-predicted resistance surfaces changed model performance and predicted connectivity very little, so the initial lake-constrained paths were retained. The iterations add about 10 times the computation and considerable methodological complexity for no gain in performance and no major shift in the inferred surface.
-

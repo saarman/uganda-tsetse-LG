@@ -39,11 +39,9 @@ One function, `evaluate_surface()`, does this for every analysis:
 3. Lake resistance (Supplementary Figure S5d–f): lakes set to 0.5–2 times the maximum predicted resistance
 4. Surfaces from the model without sampling density, and from the linearized FST model (from `05`)
 
-**Metrics.** Predictions are linearly calibrated to observed values; R², MSE, RMSE and MAE use the calibrated predictions. Pearson and Spearman correlations use the raw predictions. All metrics are recomputed on knit from the saved pairwise predictions, so they are consistent across analyses. (The earlier summary files for Table S4 and Figure S5a–c had stored Pearson's r under the name "Correlation", while Figure S5d–f stored Spearman's rho.)
+**Metrics.** Predictions are linearly calibrated to observed values; R², MSE, RMSE and MAE use the calibrated predictions. Pearson and Spearman correlations use the raw predictions. All metrics are computed on knit from the saved pairwise predictions, in the same way for every analysis.
 
 **Knitting never overwrites results.** The evaluation runs (hours each) are `eval = FALSE`; knitting reads their saved pairwise outputs. A run stops rather than overwrite existing files.
-
-This script replaces the former `07_SpatialEvalFull_CSE.Rmd`, `07x_AltLakeWeights_CSE.Rmd` and the evaluation half of `05x_PrelimEvalSensitivity.Rmd`.
 
 # Inputs
   - `../input/Gff_cse_envCostPaths.csv` - site pairs, coordinates, observed CSE
@@ -58,7 +56,7 @@ This script replaces the former `07_SpatialEvalFull_CSE.Rmd`, `07x_AltLakeWeight
   - `least_cost_paths/LC_paths_fullRF_{surface}.shp` - least-cost paths across each surface
   - `projection_screening_LCPsum/eval_results_LCPsum_{k}km.csv` - pairwise results by projection scale
   - `lake_resistance_screening_LCPsum/eval_results_lake_{m}x.csv` - pairwise results by lake resistance
-  - `spatial_sensitivity_fig_v2.pdf` - Supplementary Figure S5, with Spearman correlation in panels c and f
+  - `Fig_S5_spatial_sensitivity.pdf` - Supplementary Figure S5
 
 # Setup
 ```{r 07-libraries, warning=FALSE, results=FALSE, message=FALSE}
@@ -342,7 +340,7 @@ plot_s5 <- function() {
 
 plot_s5()
 
-fig_file <- file.path(results_dir, "spatial_sensitivity_fig_v2.pdf")
+fig_file <- file.path(results_dir, "Fig_S5_spatial_sensitivity.pdf")
 if (!file.exists(fig_file)) {
   pdf(fig_file, width = 8, height = 5.5)
   plot_s5()

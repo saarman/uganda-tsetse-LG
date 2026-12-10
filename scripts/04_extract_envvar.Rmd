@@ -1,5 +1,5 @@
 ---
-title: "Extract environmental variables along paths"
+title: "04 Extract environmental variables along paths"
 author: "Norah Saarman"
 date: "`r Sys.Date()`"
 output:

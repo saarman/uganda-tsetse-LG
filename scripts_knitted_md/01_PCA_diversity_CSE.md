@@ -1910,13 +1910,7 @@ if (!file.exists(fst_file)) {
 }
 ```
 
-    ## 
-    ##  Converting data from a Genepop .gen file to a genind object... 
-    ## 
-    ## 
-    ## File description:  Glossina fuscipes fuscipes Uganda, all sites, 11 loci, GpCAG133 has a lot of missing data 
-    ## 
-    ## ...done.
+    ## Exists, not recomputed: ../input/Gff_FST_linearized.csv
 
 ## Compare CSE and linearized FST (Supplementary Table)
 

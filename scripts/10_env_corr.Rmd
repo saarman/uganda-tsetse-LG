@@ -1,5 +1,5 @@
 ---
-title: "Environmental correlations with final model"
+title: "10 Local correlations between environmental predictors and connectivity"
 author: "Norah Saarman"
 date: "`r Sys.Date()`"
 output:
@@ -8,8 +8,8 @@ output:
 knit: (function(input, ...) {
     rmarkdown::render(
       input,
-      output_dir = "../scripts_knitted_md", 
-      envir = globalenv()
+      output_dir = "../scripts_knitted_md",
+      envir = new.env()
     )
   })
 ---
@@ -18,242 +18,153 @@ knit: (function(input, ...) {
 knitr::opts_chunk$set(
   echo = TRUE,
   # Saves PNGs to the root /figures folder
-  fig.path = "../figures/knitted_mds/" 
+  fig.path = "../figures/knitted_mds/"
 )
 ```
 
-RStudio Configuration:  
-   - **R version:** R 4.4.0 (Geospatial packages)  
-   - **Number of cores:** 4 (up to 32 available)   
-   - **Account:** saarman-np  
-   - **Partition:** saarman-np (now auto allows multiple simultaneous jobs)  
+RStudio Configuration:
+   - **R version:** R 4.4.0 (Geospatial packages)
+   - **Number of cores:** 4 (up to 32 available)
+   - **Account:** saarman-np
+   - **Partition:** saarman-np (now auto allows multiple simultaneous jobs)
    - **Memory per job:** 100G (cluster limit: 1000G total; avoid exceeding half)
-  
-  
+
 # Overview
+Exploratory, post hoc maps of where selected environmental predictors are locally associated with predicted genetic connectivity (Supplementary Figure S8 / main-text Figure 6). For five high-importance, relatively less-correlated predictors (BIO3, BIO4, BIO7, BIO11S, BIO13), Pearson's r between the predictor and predicted connectivity is calculated in a 21 × 21-pixel sliding window. Connectivity is the inverse of predicted CSE, scaled 0–1, within suitable habitat (suitability > 0.05). Positive values: locally, higher predictor values coincide with higher predicted connectivity; negative values: with lower connectivity. These are descriptive associations, not tests of mechanism.
 
-Pearson's correlation in a sliding window, of the current variable versus full model, add this to figure with direction of change
+**Knitting never overwrites results.** The correlation calculation is `eval = FALSE`; knitting reads the saved rasters. The publication figure is written only if it does not exist yet.
 
-Top less-correlated predictors:
-BIO3, BIO4, BIO7, BIO11S, BIO13
+# Inputs
+  - `results_dir/fullRF_CSE.tif` - projected CSE surface, from `05`
+  - `data_dir/FAO_fuscipes_2001.tif`, `data_dir/SDM_2018update.tif` - habitat suitability
+  - `data_dir/processed/env_stack.grd` - environmental stack, from `04`
+  - `data_dir/raw/UGA_adm0.shp`, `data_dir/raw/Uganda_lakes_shape.shp` - outlines for maps
 
-Figure X. Local Pearson correlations between predicted CSE and selected environmental predictor rasters, calculated in a sliding window with neighborhood size = 21. Positive values indicate local areas where higher predictor values are associated with higher predicted CSE; negative values indicate areas where higher predictor values are associated with lower predicted CSE.
+# Outputs (in `results_dir`)
+  - `predictor_rasters_list.rds`, `cor_rasters_list.rds` - predictor and local-correlation rasters
+  - `figures_pub/Fig_env_raw_and_localcorr.png`
 
-## Chunk 1: Directories, objects, color palettes
-
-```{r 1-setup}
-# Libraries
+# Setup
+```{r 10-setup, warning=FALSE, message=FALSE}
 library(raster)
 library(sf)
-library(ggplot2)
-library(dplyr)
 
-# Directories
 project_dir <- "/uufs/chpc.utah.edu/common/home/saarman-group1/uganda-tsetse-LG"
 data_dir    <- file.path(project_dir, "data")
 raw_dir     <- file.path(data_dir, "raw")
 results_dir <- file.path(project_dir, "results")
+fig_dir     <- file.path(results_dir, "figures_pub")
 
-# High-quality figure output (for manuscript)
-fig_dir <- file.path(results_dir, "figures_pub")
-if (!dir.exists(fig_dir)) dir.create(fig_dir, recursive = TRUE)
+top_vars    <- c("BIO3", "BIO4", "BIO7", "BIO11S", "BIO13")
+window_size <- 21   # pixels per side of the sliding window
 
-# Color palettes
-n_col <- 100
-
+# diverging palette centred on zero (white), spanning the observed range
 make_diverging_palette <- function(zmin, zmax, n = 100) {
-  if (is.na(zmin) || is.na(zmax)) {
-    list(cols = rep("white", n), zlim = c(0, 0))
-  } else if (zmin >= 0) {
-    list(
-      cols = colorRampPalette(c("white", "gold", "darkorange", "#924532"))(n),
-      zlim = c(0, zmax)
-    )
-  } else if (zmax <= 0) {
-    list(
-      cols = colorRampPalette(c("blue4", "deepskyblue3", "#8db4c9", "white"))(n),
-      zlim = c(zmin, 0)
-    )
-  } else {
-    n_neg <- max(1, round(n * abs(zmin) / (abs(zmin) + abs(zmax))))
-    n_pos <- max(1, n - n_neg)
-
-    neg_col <- colorRampPalette(c("blue4", "deepskyblue3", "#8db4c9", "white"))(n_neg)
-    pos_col <- colorRampPalette(c("white", "gold", "darkorange", "#924532"))(n_pos)
-
-    list(
-      cols = c(neg_col, pos_col),
-      zlim = c(zmin, zmax)
-    )
-  }
+  neg <- c("blue4", "deepskyblue3", "#8db4c9", "white")
+  pos <- c("white", "gold", "darkorange", "#924532")
+  if (is.na(zmin) || is.na(zmax)) return(list(cols = rep("white", n), zlim = c(0, 0)))
+  if (zmin >= 0) return(list(cols = colorRampPalette(pos)(n), zlim = c(0, zmax)))
+  if (zmax <= 0) return(list(cols = colorRampPalette(neg)(n), zlim = c(zmin, 0)))
+  n_neg <- max(1, round(n * abs(zmin) / (abs(zmin) + abs(zmax))))
+  list(cols = c(colorRampPalette(neg)(n_neg), colorRampPalette(pos)(max(1, n - n_neg))),
+       zlim = c(zmin, zmax))
 }
 ```
-## Chunk 2: Load data (rasters, objects, etc)
-```{r 2-rasters-key-objects}
-# Load connectivity model output
+
+# 1. Connectivity within suitable habitat
+```{r 10-connectivity}
 cse_surface <- raster(file.path(results_dir, "fullRF_CSE.tif"))
 
-# Load habitat suitability rasters
+# combined habitat suitability (maximum of the two layers)
 fao    <- raster(file.path(data_dir, "FAO_fuscipes_2001.tif"))
 update <- raster(file.path(data_dir, "SDM_2018update.tif"))
-
-# Load vector layers for plotting
-uganda <- st_read(file.path(raw_dir, "UGA_adm0.shp"), quiet = TRUE)
-lakes  <- st_read(file.path(raw_dir, "Uganda_lakes_shape.shp"), quiet = TRUE)
-
-# Match FAO and update rasters before combining
 fao_crop    <- crop(fao, update)
 update_crop <- crop(update, fao_crop)
-fao_resamp  <- resample(fao_crop, update_crop)
+sdm_raw <- max(resample(fao_crop, update_crop), update_crop, na.rm = TRUE)
 
-# Combine suitability rasters
-sdm_raw <- max(fao_resamp, update_crop, na.rm = TRUE)
-
-# Crop both surfaces to overlapping extent
+# overlap, mask suitability <= 0.05, rescale 0-1
 sdm <- crop(sdm_raw, cse_surface)
 cse <- crop(cse_surface, sdm)
-
-# Mask low-suitability areas
 sdm[sdm <= 0.05] <- NA
-
-# Scale habitat suitability to 0-1
-sdm_min <- cellStats(sdm, stat = "min", na.rm = TRUE)
-sdm_max <- cellStats(sdm, stat = "max", na.rm = TRUE)
-sdm <- (sdm - sdm_min) / (sdm_max - sdm_min)
-
-# Mask CSE surface to same suitable area
+sdm <- (sdm - cellStats(sdm, "min")) / (cellStats(sdm, "max") - cellStats(sdm, "min"))
 cse <- mask(cse, sdm)
 
-# Convert predicted CSE to connectivity
-cse_min <- cellStats(cse, stat = "min", na.rm = TRUE)
-cse_max <- cellStats(cse, stat = "max", na.rm = TRUE)
-conn <- 1 - ((cse - cse_min) / (cse_max - cse_min))
+# connectivity = inverse of predicted CSE, scaled 0-1
+conn <- 1 - (cse - cellStats(cse, "min")) / (cellStats(cse, "max") - cellStats(cse, "min"))
+
+# ground size of the sliding window (for the figure caption)
+km_per_degree <- 111.32
+c(cell_km_NS = res(conn)[2] * km_per_degree,
+  window_km_NS = window_size * res(conn)[2] * km_per_degree,
+  window_km_EW_at_equator = window_size * res(conn)[1] * km_per_degree)
 ```
 
-
-## Chunk 3: extract selected predictors and calculate local correlations
-
-```{r 3-env-correlations, eval = FALSE}
-
-# Load env stack with named layers
+# 2. Local correlations (not run on knit)
+```{r 10-local-correlations, eval = FALSE}
 env <- stack(file.path(data_dir, "processed", "env_stack.grd"))
 
-# Selected predictors for post hoc interpretation
-top_vars <- c("BIO3", "BIO4", "BIO7", "BIO11S", "BIO13")
-
-# Extract selected predictor rasters
-predictor_rasters <- lapply(top_vars, function(v) env[[v]])
-names(predictor_rasters) <- top_vars
-
-# Align predictors to conn and mask to modeled area
-predictor_rasters <- lapply(predictor_rasters, function(r) {
-  if (!compareRaster(r, conn,
-                     extent = TRUE, rowcol = TRUE,
-                     crs = TRUE, res = TRUE,
+# selected predictors, aligned and masked to the connectivity surface
+predictor_rasters <- lapply(setNames(top_vars, top_vars), function(v) {
+  r <- crop(env[[v]], conn)
+  if (!compareRaster(r, conn, extent = TRUE, rowcol = TRUE, crs = TRUE, res = TRUE,
                      stopiffalse = FALSE)) {
-    r <- crop(r, conn)
     r <- resample(r, conn, method = "bilinear")
-  } else {
-    r <- crop(r, conn)
   }
   mask(r, conn)
 })
 
-names(predictor_rasters) <- top_vars
-
-# Save prediction rasters
-saveRDS(predictor_rasters, file = file.path(results_dir, "predictor_rasters_list.rds"))
-
-# Local Pearson correlations with connectivity surface
+# local Pearson correlation with connectivity in a 21 x 21 window
 cor_rasters <- lapply(predictor_rasters, function(pred) {
-  raster::corLocal(
-    x = pred,
-    y = conn,
-    method = "pearson",
-    ngb = 21
-  )
+  r <- raster::corLocal(x = pred, y = conn, method = "pearson", ngb = window_size)
+  mask(crop(r, conn), conn)
 })
 
-names(cor_rasters) <- top_vars
-
-# Re-mask and crop correlation rasters to clean edges
-cor_rasters <- lapply(cor_rasters, function(r) {
-  r <- crop(r, conn)
-  r <- mask(r, conn)
-  r
-})
-
-# Save correlation rasters
-saveRDS(cor_rasters, file = file.path(results_dir, "cor_rasters_list.rds"))
+for (f in c("predictor_rasters_list.rds", "cor_rasters_list.rds")) {
+  if (file.exists(file.path(results_dir, f))) stop("Exists, not overwritten: ", f)
+}
+saveRDS(predictor_rasters, file.path(results_dir, "predictor_rasters_list.rds"))
+saveRDS(cor_rasters, file.path(results_dir, "cor_rasters_list.rds"))
 ```
-  
-## Chunk 4: Plot raw env predictors (top) and local Pearson correlations (bottom)
 
-```{r 4-plots}
-# Load env stack with named layers
-env <- stack(file.path(data_dir, "processed", "env_stack.grd"))
-
-# Selected predictors for post hoc interpretation
-top_vars <- c("BIO3", "BIO4", "BIO7", "BIO11S", "BIO13")
-
-cor_rasters <- readRDS(file.path(results_dir, "cor_rasters_list.rds"))
-
+# 3. Raw predictors (top) and local correlations (bottom)
+```{r 10-figure, fig.width = 14, fig.height = 5.6}
 predictor_rasters <- readRDS(file.path(results_dir, "predictor_rasters_list.rds"))
+cor_rasters       <- readRDS(file.path(results_dir, "cor_rasters_list.rds"))
 
-# Run just once to save high quality png for publication
-#png(file.path(fig_dir, "Fig_env_raw_and_localcorr.png"), 
-#width = 14, height = 5.6, units = "in", res = 600) 
+uganda <- st_read(file.path(raw_dir, "UGA_adm0.shp"), quiet = TRUE)
+lakes  <- st_read(file.path(raw_dir, "Uganda_lakes_shape.shp"), quiet = TRUE)
 
-par(mfrow = c(2, length(top_vars)),
-    mar = c(1.5, 1.5, 2, 2.5),
-    oma = c(0, 0, 2, 1))
+pred_cols <- colorRampPalette(c("blue4", "deepskyblue3", "#8db4c9", "white",
+                                "gold", "darkorange", "#924532"))(100)
 
-# Top row: raw predictor rasters
-for (v in top_vars) {
-
-  pred <- predictor_rasters[[v]]
-
-  pred_cols <- colorRampPalette(
-    c("blue4", "deepskyblue3", "#8db4c9", "white",
-      "gold", "darkorange", "#924532")
-  )(100)
-
-  plot(pred,
-       col = pred_cols,
-       main = v,
-       cex.main = 1.75,
-       axes = FALSE, box = FALSE,
-       smallplot = c(0.88, 0.90, 0.15, 0.85))
-  plot(st_geometry(lakes), col = "black", border = NA, add = TRUE)
-  plot(st_geometry(uganda), border = "grey20", lwd = 0.3, add = TRUE)
+draw_figure <- function() {
+  par(mfrow = c(2, length(top_vars)), mar = c(1.5, 1.5, 2, 2.5), oma = c(0, 0, 2, 1))
+  add_outlines <- function() {
+    plot(st_geometry(lakes), col = "black", border = NA, add = TRUE)
+    plot(st_geometry(uganda), border = "grey20", lwd = 0.3, add = TRUE)
+  }
+  # top row: raw predictor values
+  for (v in top_vars) {
+    plot(predictor_rasters[[v]], col = pred_cols, main = v, cex.main = 1.75,
+         axes = FALSE, box = FALSE, smallplot = c(0.88, 0.90, 0.15, 0.85))
+    add_outlines()
+  }
+  # bottom row: local correlation with connectivity
+  for (v in top_vars) {
+    vals <- values(cor_rasters[[v]])
+    pal <- make_diverging_palette(min(vals, na.rm = TRUE), max(vals, na.rm = TRUE))
+    plot(cor_rasters[[v]], col = pal$cols, zlim = pal$zlim, main = v, cex.main = 1.75,
+         axes = FALSE, box = FALSE, smallplot = c(0.88, 0.90, 0.15, 0.85))
+    add_outlines()
+  }
 }
 
-# Bottom row: local Pearson correlation rasters
-for (v in top_vars) {
+draw_figure()
 
-  corr <- cor_rasters[[v]]
-
-  corr_vals <- values(corr)
-  corr_vals <- corr_vals[!is.na(corr_vals)]
-
-  pal_info <- make_diverging_palette(
-    zmin = min(corr_vals, na.rm = TRUE),
-    zmax = max(corr_vals, na.rm = TRUE),
-    n = 100
-  )
-
-  plot(corr,
-       col = pal_info$cols,
-       zlim = pal_info$zlim,
-       main = v,
-       cex.main = 1.75,
-       axes = FALSE, box = FALSE,
-       smallplot = c(0.88, 0.90, 0.15, 0.85))
-  plot(st_geometry(lakes), col = "black", border = NA, add = TRUE)
-  plot(st_geometry(uganda), border = "grey20", lwd = 0.3, add = TRUE)
+fig_file <- file.path(fig_dir, "Fig_env_raw_and_localcorr.png")
+if (!file.exists(fig_file)) {
+  png(fig_file, width = 14, height = 5.6, units = "in", res = 600)
+  draw_figure()
+  dev.off()
 }
-
-#dev.off()
 ```
-
-

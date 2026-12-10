@@ -81,7 +81,7 @@ All random forest models of pairwise genetic distance (CSE):
 
 **Knitting never overwrites results.** Chunks that fit models or write
 files are `eval = FALSE`; the saved results are loaded instead. To
-re-run a step, run that chunk by hand.
+reproduce a step, run that chunk by hand.
 
 # Inputs
 

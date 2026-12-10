@@ -1,4 +1,4 @@
-Least-cost paths avoiding lakes
+03 Least-cost paths avoiding lakes
 ================
 Norah Saarman
 2026-12-10

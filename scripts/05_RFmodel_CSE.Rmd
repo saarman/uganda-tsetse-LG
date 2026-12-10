@@ -46,7 +46,7 @@ All random forest models of pairwise genetic distance (CSE):
 12. River kernel bandwidth sensitivity (Supplementary Table S5)
 13. Sampling layout: nearest-neighbour distances
 
-**Knitting never overwrites results.** Chunks that fit models or write files are `eval = FALSE`; the saved results are loaded instead. To re-run a step, run that chunk by hand.
+**Knitting never overwrites results.** Chunks that fit models or write files are `eval = FALSE`; the saved results are loaded instead. To reproduce a step, run that chunk by hand.
 
 # Inputs
   - `../input/Gff_cse_envCostPaths.csv` - model input from `04`: CSE, path length (`pix_dist`) and environmental summaries along each least-cost path
@@ -68,6 +68,7 @@ All random forest models of pairwise genetic distance (CSE):
   - `rf_rate.rds`, `fullRF_rate.tif` - CSE-per-km model and surface
   - `river_kernel_sensitivity.csv` - Table S5
   - `../data/final_CSE_table.csv` - the 1,091 CSE values used in all models
+  - `figures_pub/`: `Fig3_inset_PCA_predictors.pdf`, `Fig4a_observed_connectivity.pdf`, `Fig4b_predicted_connectivity.pdf`, `Fig4c_habitat_suitability.pdf`, `Fig4d_bivariate_map.pdf` (+ `Fig4d_legend.pdf`), `FigS4_RF_convergence.pdf`
 
 # Setup
 ```{r 05-libraries, warning=FALSE, results=FALSE, message=FALSE}
@@ -80,6 +81,7 @@ library(tibble)
 library(readr)
 library(ggplot2)
 library(viridis)
+library(classInt)
 ```
 
 ```{r 05-setup}
@@ -107,6 +109,22 @@ samp_mean <- 1.027064e-11
 save_new <- function(object, file) {
   if (file.exists(file)) stop("Exists, not overwritten: ", file, call. = FALSE)
   saveRDS(object, file)
+}
+
+# publication figures (written only if the file does not exist yet)
+pub_dir <- file.path(results_dir, "figures_pub")
+save_pub_plot <- function(name, width, height) {   # base graphics: saves the current plot
+  f <- file.path(pub_dir, name)
+  if (!file.exists(f)) {
+    p <- recordPlot()
+    pdf(f, width = width, height = height)
+    replayPlot(p)
+    invisible(dev.off())
+  }
+}
+save_pub_gg <- function(plot, name, width, height) {
+  f <- file.path(pub_dir, name)
+  if (!file.exists(f)) ggsave(f, plot = plot, width = width, height = height, units = "in", dpi = 600, bg = "white")
 }
 
 # final predictors: mean of each layer along the path, plus path length
@@ -247,7 +265,7 @@ names(load) <- c("PC1", "PC2")
 load$var <- rownames(pca_res$rotation)
 circle <- data.frame(x = cos(seq(0, 2 * pi, length.out = 200)),
                      y = sin(seq(0, 2 * pi, length.out = 200)))
-ggplot() +
+p_pca_circle <- ggplot() +
   geom_path(data = circle, aes(x, y), linewidth = 0.3) +
   geom_segment(data = load, aes(x = 0, y = 0, xend = PC1, yend = PC2),
                arrow = arrow(length = unit(0.15, "cm")), linewidth = 0.3) +
@@ -255,6 +273,8 @@ ggplot() +
   coord_equal(xlim = c(-1, 1), ylim = c(-1, 1)) +
   labs(x = sprintf("PC1 (%.1f%%)", ve[1]), y = sprintf("PC2 (%.1f%%)", ve[2])) +
   theme_classic()
+p_pca_circle
+save_pub_gg(p_pca_circle, "Fig3_inset_PCA_predictors.pdf", width = 5, height = 5)
 ```
 Many predictors are strongly correlated. All are retained in the final model. Section 7 accounts for the correlations with conditional permutation importance; section 8 fits a comparison model with a PCA-pruned subset.
 
@@ -290,6 +310,7 @@ print(rf_final)
 c(ntree = rf_final$ntree, mtry = rf_final$mtry)
 
 plot(rf_final$mse, type = "l", xlab = "Number of Trees", ylab = "OOB MSE")
+save_pub_plot("FigS4_RF_convergence.pdf", width = 6, height = 4.5)
 
 rf_final$mse[c(100, 200, 300, 400, 500)]
 
@@ -353,12 +374,109 @@ plot(con, col = connectivity_colors,
      axes = FALSE, box = FALSE,
      legend.args = list(text = "Connectivity", side = 2, line = 2.5, cex = 0.8))
 add_outlines(raster(con))
+save_pub_plot("Fig4b_predicted_connectivity.pdf", width = 6, height = 6)
 
 plot(sdm, col = suitability_colors,
      main = "Habitat Suitability",
      axes = FALSE, box = FALSE,
      legend.args = list(text = "Suitability", side = 2, line = 2.5, cex = 0.8))
 add_outlines(raster(sdm))
+save_pub_plot("Fig4c_habitat_suitability.pdf", width = 6, height = 6)
+```
+
+## Observed connectivity along least-cost paths (Figure 4a)
+Observed CSE for the 1,091 modelled pairs, scaled 0–1 and inverted, drawn along the least-cost paths from `03`.
+```{r 05-plot-observed-connectivity, warning=FALSE}
+obs_paths <- st_read(file.path(data_dir, "processed", "LC_paths.shp"), quiet = TRUE) %>%
+  dplyr::select(id) %>%
+  inner_join(V.table %>% dplyr::select(id, CSEdistance), by = "id") %>%
+  mutate(connectivity = 1 - (CSEdistance - min(CSEdistance)) / (max(CSEdistance) - min(CSEdistance))) %>%
+  arrange(connectivity)   # most connected pairs drawn on top
+nrow(obs_paths)  # 1091
+
+map_ext   <- st_as_sfc(st_bbox(raster(con)))
+st_crs(map_ext) <- st_crs(raster(con))
+lakes_map <- st_intersection(st_transform(lakes_sf, st_crs(map_ext)), map_ext)
+land_map  <- st_intersection(africa, map_ext)
+
+p_obs <- ggplot() +
+  geom_sf(data = land_map, fill = NA, color = "black", linewidth = 0.25) +
+  geom_sf(data = lakes_map, fill = "black", color = NA) +
+  geom_sf(data = obs_paths, aes(color = connectivity), linewidth = 0.4) +
+  scale_color_gradientn(colors = connectivity_colors, name = "Connectivity") +
+  theme_void() +
+  theme(legend.ticks = element_blank())  # colour-bar ticks fail with theme_void() in ggplot2 4
+p_obs
+save_pub_gg(p_obs, "Fig4a_observed_connectivity.pdf", width = 6, height = 6)
+```
+
+## Bivariate map of connectivity and suitability (Figure 4d)
+Connectivity (inverse predicted CSE) and suitability, each split into 9 quantile classes and combined with a 2-D colour matrix (functions adapted from Bishop et al. 2021).
+```{r 05-bivmap-functions}
+# colour matrix: rows = suitability classes, columns = connectivity classes
+colmat <- function(nquantiles = 10,
+                   upperleft = rgb(0, 150, 235, maxColorValue = 255),
+                   upperright = "#700E40",
+                   bottomleft = "grey",
+                   bottomright = rgb(255, 230, 15, maxColorValue = 255),
+                   xlab = "x label", ylab = "y label") {
+  my.data <- seq(0, 1, .01)
+  my.class <- classIntervals(my.data, n = nquantiles, style = "quantile")
+  my.pal.1 <- findColours(my.class, c(upperleft, bottomleft))
+  my.pal.2 <- findColours(my.class, c(upperright, bottomright))
+  col.matrix <- matrix(nrow = 101, ncol = 101, NA)
+  for (i in 1:101) {
+    my.col <- c(paste(my.pal.1[i]), paste(my.pal.2[i]))
+    col.matrix[102 - i, ] <- findColours(my.class, my.col)
+  }
+  # legend
+  plot(c(1, 1), pch = 19, col = my.pal.1, cex = 0.5, xlim = c(0, 1), ylim = c(0, 1),
+       frame.plot = FALSE, xlab = xlab, ylab = ylab, cex.lab = 1.8)
+  for (i in 1:101) {
+    points(my.data, rep((i - 1) / 100, 101), pch = 15, col = col.matrix[i - 1, ], cex = 1)
+  }
+  seqs <- seq(0, 100, (100 / nquantiles))
+  seqs[1] <- 1
+  col.matrix[c(seqs), c(seqs)]
+}
+
+# assign each cell the colour-matrix class of its (connectivity, suitability) quantiles
+bivariate.map <- function(rasterx, rastery, colormatrix = col.matrix, nquantiles = 10) {
+  quantile_class <- function(v) {
+    brks <- unique(quantile(v, na.rm = TRUE, probs = seq(0, 1, 1 / nquantiles)))
+    cut(v, breaks = brks, labels = 2:length(brks), include.lowest = TRUE)
+  }
+  qx <- quantile_class(getValues(rasterx))
+  qy <- quantile_class(getValues(rastery))
+  as.numeric.factor <- function(x) as.numeric(levels(x))[x]
+  col.matrix2 <- colormatrix
+  cn <- unique(colormatrix)
+  for (i in seq_along(col.matrix2)) {
+    col.matrix2[i] <- ifelse(is.na(col.matrix2[i]), 1, which(col.matrix2[i] == cn)[1])
+  }
+  cols <- numeric(length(qx))
+  for (i in seq_along(qx)) {
+    cols[i] <- as.numeric(col.matrix2[as.numeric.factor(qy[i]), as.numeric.factor(qx[i])])
+  }
+  r <- rasterx
+  r[seq_len(length(r))] <- cols
+  r
+}
+```
+
+```{r 05-plot-bivmap, warning=FALSE}
+con_r <- raster(con)
+sdm_r <- raster(sdm)
+
+col.matrix <- colmat(nquantiles = 9, xlab = "Genetic Connectivity", ylab = "Habitat Suitability")
+save_pub_plot("Fig4d_legend.pdf", width = 5, height = 5)
+
+bivmap <- bivariate.map(con_r, sdm_r, colormatrix = col.matrix, nquantiles = 9)
+
+plot(bivmap, col = as.vector(col.matrix), legend = FALSE, axes = FALSE, box = FALSE,
+     main = "Habitat Suitability vs Genetic Connectivity")
+add_outlines(bivmap)
+save_pub_plot("Fig4d_bivariate_map.pdf", width = 6, height = 6)
 ```
 
 # 6. Variable importance of the final model

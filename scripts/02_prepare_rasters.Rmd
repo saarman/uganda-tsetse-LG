@@ -1,5 +1,5 @@
 ---
-title: "Uganda tsetse prepare rasters"
+title: "02 Uganda tsetse prepare rasters"
 author: "Norah Saarman"
 date: "`r Sys.Date()`"
 output:
@@ -64,10 +64,7 @@ All `writeRaster()` lines below are commented out on purpose: these files alread
 exist in `data/processed/` and are used downstream. Do not uncomment them without
 changing the file name, or the published layers will be overwritten.
 
-  - `../data_dir/processed/sample_kernel_density_40km.tif` # 40 km sampling density
   - `../data_dir/processed/sample_kernel_density_20km.tif` # 20 km sampling density
-  - `../data_dir/processed/sample_kernel_density_10km.tif` # 10 km sampling density
-  - `../data_dir/processed/sample_kernel_density_5km.tif` # 5 km sampling density
   - `../data_dir/processed/river_kernel_density_10km.tif` # 10 km river+lake edge   density  
   - `../data_dir/processed/river_kernel_density_5km.tif` # 5 km river+lake edge density  
   - `../data_dir/processed/river_kernel_density_3km.tif` # 3 km river+lake edge density 
@@ -95,27 +92,7 @@ coords_m  <- st_coordinates(points_m)
 proj_temp <- terra::project(terra::rast(pixels_raster), eqd_crs, res = 1000)
 ext_m     <- terra::ext(proj_temp)
 
-# --- 40 km bandwidth ---
-
-# Compute 2D kernel density (bandwidth)
-est <- bkde2D(coords_m,
-              bandwidth = c(40000, 40000),
-              gridsize  = c(nrow(proj_temp), ncol(proj_temp)),
-              range.x   = list(c(ext_m$xmin, ext_m$xmax), c(ext_m$ymin, ext_m$ymax)))
-
-# Convert result to raster, project back to WGS84, and match grid
-kd_raster <- raster(list(x = est$x1, y = est$x2, z = est$fhat),
-                    crs = eqd_crs)
-kd_wgs84  <- projectRaster(kd_raster, crs = crs(pixels_raster), res = res(pixels_raster))
-sampling_kd <- resample(kd_wgs84, pixels_raster, method = "bilinear")
-names(sampling_kd) <- "sampling_40km"
-crs(sampling_kd) <- crs(pixels_raster)
-plot(sampling_kd, axes = FALSE, box = FALSE, frame.plot = FALSE, main = "Sampling 40 km")
-
-# Save output
-#writeRaster(sampling_kd, file.path(data_dir, "processed/sample_kernel_density_40km.tif"), overwrite = TRUE)
-
-# --- 20 km bandwidth ---
+# --- 20 km bandwidth (about the mean nearest-neighbour spacing of sites, 17.6 km) ---
 
 # Compute 2D kernel density (bandwidth)
 est <- bkde2D(coords_m,
@@ -134,46 +111,6 @@ plot(sampling_kd, axes = FALSE, box = FALSE, frame.plot = FALSE, main = "Samplin
 
 # Save output
 #writeRaster(sampling_kd, file.path(data_dir, "processed/sample_kernel_density_20km.tif"), overwrite = TRUE)
-
-# --- 10 km bandwidth ---
-
-# Compute 2D kernel density (bandwidth)
-est <- bkde2D(coords_m,
-              bandwidth = c(10000, 10000),
-              gridsize  = c(nrow(proj_temp), ncol(proj_temp)),
-              range.x   = list(c(ext_m$xmin, ext_m$xmax), c(ext_m$ymin, ext_m$ymax)))
-
-# Convert result to raster, project back to WGS84, and match grid
-kd_raster <- raster(list(x = est$x1, y = est$x2, z = est$fhat),
-                    crs = eqd_crs)
-kd_wgs84  <- projectRaster(kd_raster, crs = crs(pixels_raster), res = res(pixels_raster))
-sampling_kd <- resample(kd_wgs84, pixels_raster, method = "bilinear")
-names(sampling_kd) <- "sampling_10km"
-crs(sampling_kd) <- crs(pixels_raster)
-plot(sampling_kd, axes = FALSE, box = FALSE, frame.plot = FALSE, main = "Sampling 10 km")
-
-# Save output
-#writeRaster(sampling_kd,file.path(data_dir,  "processed/sample_kernel_density_10km.tif"), overwrite = TRUE)
-
-# --- 5 km bandwidth ---
-
-# Compute 2D kernel density (bandwidth)
-est <- bkde2D(coords_m,
-              bandwidth = c(5000, 5000),
-              gridsize  = c(nrow(proj_temp), ncol(proj_temp)),
-              range.x   = list(c(ext_m$xmin, ext_m$xmax), c(ext_m$ymin, ext_m$ymax)))
-
-# Convert result to raster, project back to WGS84, and match grid
-kd_raster <- raster(list(x = est$x1, y = est$x2, z = est$fhat),
-                    crs = eqd_crs)
-kd_wgs84  <- projectRaster(kd_raster, crs = crs(pixels_raster), res = res(pixels_raster))
-sampling_kd <- resample(kd_wgs84, pixels_raster, method = "bilinear")
-names(sampling_kd) <- "sampling_5km"
-crs(sampling_kd) <- crs(pixels_raster)
-plot(sampling_kd, axes = FALSE, box = FALSE, frame.plot = FALSE, main = "Sampling 5 km")
-
-# Save output
-#writeRaster(sampling_kd, file.path(data_dir, "processed/sample_kernel_density_5km.tif"), overwrite = TRUE)
 ```
 
 # 3. River (and Lake Edge) Kernel Density
