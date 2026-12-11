@@ -32,11 +32,12 @@ RStudio Configuration:
 # Inputs
   - `../input/Gff_11loci_68sites_cse.csv` - pairwise CSE table with site coordinates (long1, lat1, long2, lat2)
   - `data_dir/processed/lake_binary.tif` - binary lake mask (1 = water, 0 = land), from `02_prepare_rasters.Rmd`
+  - `data_dir/raw/ne_10m_lakes.shp` - Natural Earth lakes, for the map
 
 # Outputs
   - `data_dir/processed/LC_paths.shp` - least-cost path between every site pair (avoiding lakes), with CSE attached. Used by `04_extract_envvar.Rmd`.
 
-The path-building chunk is set to `eval = FALSE`: the shapefile already exists, so knitting only reads it and draws the map.
+**Knitting never recomputes or overwrites the paths.** Sections 1–2 (conductance surface and path building) are `eval = FALSE`; if run, they stop if `LC_paths.shp` already exists. On knit, section 3 maps the saved paths.
 
 # Setup
 ```{r 03-libraries, warning=FALSE, results=FALSE, message=FALSE}
@@ -56,9 +57,9 @@ input_dir <- "../input"
 G.table <- read.csv(file.path(input_dir, "Gff_11loci_68sites_cse.csv"), header = TRUE)
 ```
 
-# 1. Conductance surface from the lake layer
+# 1. Conductance surface from the lake layer (not run on knit)
 gdistance uses conductance (higher = easier to cross). Land = 10 and water = 1, so crossing a lake costs 10 times as much as crossing land: paths go around lakes where possible but are not forbidden from crossing them.
-```{r 03-cost}
+```{r 03-cost, eval = FALSE}
 lakes <- raster(file.path(data_dir, "processed", "lake_binary.tif"))
 
 conductance <- lakes
@@ -76,9 +77,12 @@ tr <- transition(
 trCorr <- geoCorrection(tr, type = "c")
 ```
 
-# 2. Build least-cost paths for each site pair
-Not run on knit (`eval = FALSE`). Running it would replace `LC_paths.shp`.
+# 2. Build least-cost paths for each site pair (not run on knit)
+If run, it stops if `LC_paths.shp` already exists, so the paths used in the paper are never overwritten.
 ```{r 03-build-least-cost-paths, warning=FALSE, eval = FALSE}
+paths_file <- file.path(data_dir, "processed", "LC_paths.shp")
+if (file.exists(paths_file)) stop("Exists, not overwritten: ", paths_file)
+
 plan(multisession, workers = 4)
 
 paths <- future_lapply(seq_len(nrow(G.table)), function(i) {
@@ -103,37 +107,39 @@ plan(sequential)
 lines_sf <- st_as_sf(do.call(rbind, paths))
 lines_sf <- st_set_crs(lines_sf, 4326)
 
-st_write(lines_sf,
-         dsn = file.path(data_dir, "processed", "LC_paths.shp"),
-         delete_layer = TRUE)
+st_write(lines_sf, dsn = paths_file)
 ```
 
 # 3. Map the least-cost paths
-```{r 03-plot-least-cost-paths, fig.cap="Least-cost paths colored by CSE", warning=FALSE}
+Paths coloured by observed connectivity (1 − scaled CSE), with the same colours as the connectivity maps in `05` (Figure 4).
+```{r 03-plot-least-cost-paths, fig.cap="Least-cost paths coloured by observed connectivity", warning=FALSE}
 lines_sf <- st_read(file.path(data_dir, "processed", "LC_paths.shp"), quiet = TRUE)
 
 # exclude 50-KB, as in all analyses (see input/README.md)
 lines_sf <- lines_sf[lines_sf$Var1 != "50-KB" & lines_sf$Var2 != "50-KB", ]
+lines_sf$connectivity <- 1 - (lines_sf$CSE - min(lines_sf$CSE)) / (max(lines_sf$CSE) - min(lines_sf$CSE))
+lines_sf <- lines_sf[order(lines_sf$connectivity), ]   # most connected pairs drawn on top
+
+# connectivity colours used in all maps of the paper
+connectivity_colors <- colorRampPalette(c("#FFFF00", "#FFA500", "#FF4500", "#700E40", "#2E003E"))(100)
 
 # map extent from the lake raster
-r_ext <- extent(lakes)
+r_ext <- extent(raster(file.path(data_dir, "processed", "lake_binary.tif")))
 xlim <- c(r_ext@xmin, r_ext@xmax)
 ylim <- c(r_ext@ymin, r_ext@ymax)
 
-# Natural Earth background
-uganda   <- st_transform(ne_countries(scale = "medium", continent = "Africa", returnclass = "sf"), 4326)
-lakes_ne <- st_transform(ne_download(scale = 10, type = "lakes", category = "physical", returnclass = "sf"), 4326)
-lakes_ne <- st_make_valid(lakes_ne)
+# country outlines and lakes (lakes in black, as in all maps)
+africa   <- st_transform(ne_countries(scale = "medium", continent = "Africa", returnclass = "sf"), 4326)
+lakes_ne <- st_make_valid(st_read(file.path(data_dir, "raw", "ne_10m_lakes.shp"), quiet = TRUE))
 
 ggplot() +
-  geom_sf(data = uganda, fill = "white", color = "black") +
-  geom_sf(data = lines_sf, aes(color = CSE), size = 0.6) +
-  geom_sf(data = lakes_ne, fill = "lightblue", color = NA, alpha = 0.5) +
-  scale_color_viridis_c(name = "CSE", option = "magma", direction = -1) +
+  geom_sf(data = africa, fill = "white", color = "black", linewidth = 0.25) +
+  geom_sf(data = lines_sf, aes(color = connectivity), linewidth = 0.4) +
+  geom_sf(data = lakes_ne, fill = "black", color = NA) +
+  scale_color_gradientn(colors = connectivity_colors, name = "Connectivity") +
   coord_sf(xlim = xlim, ylim = ylim, expand = FALSE) +
   theme_void() +
   theme(
-    legend.position = c(1.1, 0.5),
     legend.ticks = element_blank(),  # colour-bar ticks fail with theme_void() in ggplot2 4
     legend.background = element_rect(fill = alpha("white", 0.6), color = NA)
   )

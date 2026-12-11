@@ -32,7 +32,7 @@ RStudio Configuration:
 # Overview
 Tests whether the least-cost paths used to summarize the environment should be updated iteratively (Supplementary Figure S6). Iteration 1 uses the lake-avoiding paths from `03`. Each later iteration builds new least-cost paths across the previous iteration's predicted surface, re-extracts the environment along them, and refits the random forest.
 
-**Knitting never overwrites results.** The iteration loop is `eval = FALSE` (about 3 hours); the saved results are read on knit. When run, the loop writes to `results_dir/lcp_iterations/` and stops if that folder already exists.
+**Knitting never recomputes or overwrites results.** Sections 1–4 (layers, starting paths, helper functions and the iteration loop, about 3 hours) are `eval = FALSE`; on knit, section 5 reads the saved summary and draws Supplementary Figure S6. When run, the loop writes to `results_dir/lcp_iterations/` and stops if that folder already exists.
 
 # Inputs
   - `../input/Gff_11loci_68sites_cse.csv` - pairwise CSE table with site coordinates
@@ -45,7 +45,7 @@ Tests whether the least-cost paths used to summarize the environment should be u
   - `fullRF_CSE_iter{1-10}.tif` - predicted surface for each iteration (lakes set to the maximum value)
   - `LC_paths_iter{2-10}.shp` - updated paths
   - `iterative_rf_summary.csv` - performance and surface change per iteration
-  - `LCP_iterations_fig.pdf` - Supplementary Figure S6
+  - `figures_pub/FigS6_LCP_iterations.pdf` - Supplementary Figure S6
 
 # Setup
 ```{r 06-libraries, warning=FALSE, results=FALSE, message=FALSE}
@@ -79,8 +79,8 @@ n_cores <- 4
 samp_mean <- 1.027064e-11
 ```
 
-# 1. Environmental layers
-```{r 06-rasters}
+# 1. Environmental layers (not run on knit)
+```{r 06-rasters, eval = FALSE}
 # full stack from 04: climate, alt, slope, rivers, sampling, lakes, pix_dist
 envstack <- stack(file.path(data_dir, "processed", "env_stack.grd"))
 
@@ -95,9 +95,9 @@ envstack$samp_20km <- samp_mean
 names(envstack)
 ```
 
-# 2. Starting paths
+# 2. Starting paths (not run on knit)
 Iteration 1 uses the lake-avoiding least-cost paths from `03`, in the same order as `G.table`.
-```{r 06-starting-paths}
+```{r 06-starting-paths, eval = FALSE}
 current_lines_sf <- st_read(file.path(data_dir, "processed", "LC_paths.shp"), quiet = TRUE) %>%
   filter(id %in% G.table$id) %>%
   slice(match(G.table$id, id)) %>%
@@ -106,8 +106,8 @@ current_lines_sf <- st_read(file.path(data_dir, "processed", "LC_paths.shp"), qu
 stopifnot(nrow(G.table) == nrow(current_lines_sf))
 ```
 
-# 3. Helper functions
-```{r 06-helper-functions}
+# 3. Helper functions (not run on knit)
+```{r 06-helper-functions, eval = FALSE}
 get_mode <- function(x) {
   ux <- unique(x[!is.na(x)])
   ux[which.max(tabulate(match(x, ux)))]
@@ -232,11 +232,9 @@ for (iter in seq_len(n_iter)) {
 # 5. Review iterations (Supplementary Figure S6)
 ```{r 06-review-summary}
 summary_file <- file.path(iter_dir, "iterative_rf_summary.csv")
-fig_dir <- iter_dir
 if (!file.exists(summary_file)) {
   # saved results in results_dir
   summary_file <- file.path(results_dir, "iterative_rf_summary.csv")
-  fig_dir <- NULL
 }
 iter_summary <- read.csv(summary_file)
 iter_summary
@@ -254,14 +252,12 @@ plot_iterations <- function(s) {
 
 plot_iterations(iter_summary)
 
-# save the figure for the new run (only once)
-if (!is.null(fig_dir)) {
-  fig_file <- file.path(fig_dir, "LCP_iterations_fig.pdf")
-  if (!file.exists(fig_file)) {
-    pdf(fig_file, width = 7, height = 3)
-    plot_iterations(iter_summary)
-    dev.off()
-  }
+# publication figure (written only if it does not exist yet)
+fig_file <- file.path(results_dir, "figures_pub", "FigS6_LCP_iterations.pdf")
+if (!file.exists(fig_file)) {
+  pdf(fig_file, width = 7, height = 3)
+  plot_iterations(iter_summary)
+  dev.off()
 }
 ```
 

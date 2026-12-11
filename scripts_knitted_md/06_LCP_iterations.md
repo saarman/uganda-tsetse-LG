@@ -1,16 +1,19 @@
 06 Iterative RF model and least-cost path updating
 ================
 Norah Saarman
-2026-12-10
+2026-12-11
 
 - [Overview](#overview)
 - [Inputs](#inputs)
 - [Outputs (in `results_dir`; a new run writes to
   `results_dir/lcp_iterations/`)](#outputs-in-results_dir-a-new-run-writes-to-results_dirlcp_iterations)
 - [Setup](#setup)
-- [1. Environmental layers](#1-environmental-layers)
-- [2. Starting paths](#2-starting-paths)
-- [3. Helper functions](#3-helper-functions)
+- [1. Environmental layers (not run on
+  knit)](#1-environmental-layers-not-run-on-knit)
+- [2. Starting paths (not run on
+  knit)](#2-starting-paths-not-run-on-knit)
+- [3. Helper functions (not run on
+  knit)](#3-helper-functions-not-run-on-knit)
 - [4. Iterate: extract, refit, predict, update paths (not run on knit;
   about 3
   hours)](#4-iterate-extract-refit-predict-update-paths-not-run-on-knit-about-3-hours)
@@ -32,10 +35,11 @@ uses the lake-avoiding paths from `03`. Each later iteration builds new
 least-cost paths across the previous iteration’s predicted surface,
 re-extracts the environment along them, and refits the random forest.
 
-**Knitting never overwrites results.** The iteration loop is
-`eval = FALSE` (about 3 hours); the saved results are read on knit. When
-run, the loop writes to `results_dir/lcp_iterations/` and stops if that
-folder already exists.
+**Knitting never recomputes or overwrites results.** Sections 1–4
+(layers, starting paths, helper functions and the iteration loop, about
+3 hours) are `eval = FALSE`; on knit, section 5 reads the saved summary
+and draws Supplementary Figure S6. When run, the loop writes to
+`results_dir/lcp_iterations/` and stops if that folder already exists.
 
 # Inputs
 
@@ -55,7 +59,7 @@ folder already exists.
 - `LC_paths_iter{2-10}.shp` - updated paths
 - `iterative_rf_summary.csv` - performance and surface change per
   iteration
-- `LCP_iterations_fig.pdf` - Supplementary Figure S6
+- `figures_pub/FigS6_LCP_iterations.pdf` - Supplementary Figure S6
 
 # Setup
 
@@ -90,7 +94,7 @@ n_cores <- 4
 samp_mean <- 1.027064e-11
 ```
 
-# 1. Environmental layers
+# 1. Environmental layers (not run on knit)
 
 ``` r
 # full stack from 04: climate, alt, slope, rivers, sampling, lakes, pix_dist
@@ -107,13 +111,7 @@ envstack$samp_20km <- samp_mean
 names(envstack)
 ```
 
-    ##  [1] "BIO1"      "BIO2"      "BIO3"      "BIO4"      "BIO5"      "BIO6"     
-    ##  [7] "BIO7"      "BIO8S"     "BIO9S"     "BIO10S"    "BIO11S"    "BIO12"    
-    ## [13] "BIO13"     "BIO14"     "BIO15"     "BIO16S"    "BIO17S"    "BIO18S"   
-    ## [19] "BIO19S"    "alt"       "slope"     "riv_3km"   "samp_20km" "lakes"    
-    ## [25] "pix_dist"
-
-# 2. Starting paths
+# 2. Starting paths (not run on knit)
 
 Iteration 1 uses the lake-avoiding least-cost paths from `03`, in the
 same order as `G.table`.
@@ -127,7 +125,7 @@ current_lines_sf <- st_read(file.path(data_dir, "processed", "LC_paths.shp"), qu
 stopifnot(nrow(G.table) == nrow(current_lines_sf))
 ```
 
-# 3. Helper functions
+# 3. Helper functions (not run on knit)
 
 ``` r
 get_mode <- function(x) {
@@ -256,11 +254,9 @@ for (iter in seq_len(n_iter)) {
 
 ``` r
 summary_file <- file.path(iter_dir, "iterative_rf_summary.csv")
-fig_dir <- iter_dir
 if (!file.exists(summary_file)) {
   # saved results in results_dir
   summary_file <- file.path(results_dir, "iterative_rf_summary.csv")
-  fig_dir <- NULL
 }
 iter_summary <- read.csv(summary_file)
 iter_summary
@@ -296,16 +292,17 @@ plot_iterations(iter_summary)
 ![](../figures/knitted_mds/06-review-summary-1.png)<!-- -->
 
 ``` r
-# save the figure for the new run (only once)
-if (!is.null(fig_dir)) {
-  fig_file <- file.path(fig_dir, "LCP_iterations_fig.pdf")
-  if (!file.exists(fig_file)) {
-    pdf(fig_file, width = 7, height = 3)
-    plot_iterations(iter_summary)
-    dev.off()
-  }
+# publication figure (written only if it does not exist yet)
+fig_file <- file.path(results_dir, "figures_pub", "FigS6_LCP_iterations.pdf")
+if (!file.exists(fig_file)) {
+  pdf(fig_file, width = 7, height = 3)
+  plot_iterations(iter_summary)
+  dev.off()
 }
 ```
+
+    ## png 
+    ##   2
 
 # Conclusion
 

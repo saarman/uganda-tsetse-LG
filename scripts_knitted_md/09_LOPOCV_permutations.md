@@ -1,7 +1,7 @@
 09 LOPOCV permutation null and distance-only baseline
 ================
 Norah Saarman
-2026-12-10
+2026-12-11
 
 - [Overview](#overview)
 - [Inputs](#inputs)
@@ -16,8 +16,9 @@ Norah Saarman
   p-values](#3-observed-vs-permuted-empirical-p-values)
 - [4. Distance-only baseline (not run on knit;
   fast)](#4-distance-only-baseline-not-run-on-knit-fast)
-- [5. Fold-level Spearman’s r by prediction type (Supplementary Figure
-  S7c)](#5-fold-level-spearmans-r-by-prediction-type-supplementary-figure-s7c)
+- [5. Fold-level Spearman’s r by prediction type (Figure 5b,
+  Supplementary Figure
+  S7c)](#5-fold-level-spearmans-r-by-prediction-type-figure-5b-supplementary-figure-s7c)
 - [6. Pooled and fold-level
   summaries](#6-pooled-and-fold-level-summaries)
 - [7. Full model vs distance-only: paired sign-permutation
@@ -42,18 +43,22 @@ r:
     length and sampling density only (sampling density held at its mean
     for prediction). Paired sign-permutation test (10,000 permutations)
     of full model vs baseline across the 67 held-out sites.
-3.  **Comparison figures** (Supplementary Figure S7c) and pooled summary
-    tables.
+3.  **Comparison figures** (Figure 5b, Supplementary Figure S7c) and
+    pooled summary tables.
 
 **Knitting never overwrites results.** Model fitting is `eval = FALSE`
-(100 × 67 random forests for the null). Knitting reads saved results;
-summary tables and figures are written only if they do not exist yet.
+(100 × 67 random forests for the null; 67 for the baseline). Knitting
+reads saved results; summary tables and figures are written only if they
+do not exist yet.
 
 # Inputs
 
 - `../input/Gff_cse_envCostPaths.csv` - model input from `04`
 - `../input/Gff_11loci_allsites_indinfo.txt` - site clusters
-- LOPOCV and spatial LOPOCV summaries from `08`
+- LOPOCV summaries from `08`: `LOPOCV_summary_v2.csv`,
+  `LOPOCV_pooled_summary_v2.csv` (random forest) and
+  `spatial_LOPOCV_LCPsum_k1_summary.csv`,
+  `spatial_LOPOCV_LCPsum_k1_pooled_summary.csv` (spatial; all 67 folds)
 
 # Outputs (in `results_dir`)
 
@@ -62,10 +67,12 @@ summary tables and figures are written only if they do not exist yet.
 - `geodist_rds_temp/`, `geodist_LOPOCV_summary.csv`,
   `geodist_LOPOCV_pooled_summary.csv`,
   `geodist_LOPOCV_pooled_predictions.csv` - distance-only baseline
-- `LOPOCV_pooled_observed_spatial_geodist_comparison.csv`,
+- `LOPOCV_permutation_empirical_pvalues.csv`,
+  `LOPOCV_pooled_observed_spatial_geodist_comparison.csv`,
   `LOPOCV_fold_summary_observed_spatial_geodist.csv`,
   `LOPOCV_full_vs_geodist_Spearman_empirical_pvalue.csv`
-- `figures_pub/Fig_LOPOCV_*.png`
+- `figures_pub/Fig5b_LOPOCV_full_vs_distance_only.png`,
+  `figures_pub/FigS7c_LOPOCV_Spearman_distributions.png`
 
 # Setup
 
@@ -217,26 +224,36 @@ spearman_null <- spearman_null[match(metrics_obs$site, rownames(spearman_null)),
 
 obs_cluster <- cluster_of(metrics_obs$site)
 
-bind_rows(lapply(c("all", "north", "south"), function(cl) {
+perm_p <- bind_rows(lapply(c("all", "north", "south"), function(cl) {
   rows <- if (cl == "all") rep(TRUE, nrow(metrics_obs)) else obs_cluster == cl
   obs_mean  <- mean(metrics_obs$Spearman[rows], na.rm = TRUE)
   null_mean <- apply(spearman_null[rows, , drop = FALSE], 2, mean, na.rm = TRUE)
-  data.frame(cluster = cl, observed_mean_Spearman = obs_mean,
+  data.frame(cluster = cl, n_sites = sum(rows), observed_mean_Spearman = obs_mean,
              null_min = min(null_mean), null_max = max(null_mean),
              empirical_p_one_sided = empirical_p(null_mean, obs_mean))
 }))
+perm_p
 ```
 
-    ##   cluster observed_mean_Spearman    null_min   null_max empirical_p_one_sided
-    ## 1     all              0.8730005 -0.08170052 0.06704396            0.00990099
-    ## 2   north              0.8689949 -0.09280367 0.11854196            0.00990099
-    ## 3   south              0.8773816 -0.11799395 0.09944556            0.00990099
+    ##   cluster n_sites observed_mean_Spearman    null_min   null_max
+    ## 1     all      67              0.8730005 -0.08170052 0.06704396
+    ## 2   north      35              0.8689949 -0.09280367 0.11854196
+    ## 3   south      32              0.8773816 -0.11799395 0.09944556
+    ##   empirical_p_one_sided
+    ## 1            0.00990099
+    ## 2            0.00990099
+    ## 3            0.00990099
+
+``` r
+write_if_new(perm_p, file.path(results_dir, "LOPOCV_permutation_empirical_pvalues.csv"))
+```
 
 # 4. Distance-only baseline (not run on knit; fast)
 
 Random forest on path length and sampling density only. Sampling density
-is used in training and held at its mean for prediction. Existing fold
-files are skipped.
+is used in training and held at its mean (across the modelled pairs) for
+prediction, for both training-pair calibration and held-out predictions.
+Existing fold files are skipped.
 
 ``` r
 dir.create(geodist_dir, showWarnings = FALSE)
@@ -287,7 +304,7 @@ write.csv(calc_pooled_metrics(geodist_predictions$obs, geodist_predictions$pred)
           file.path(results_dir, "geodist_LOPOCV_pooled_summary.csv"), row.names = FALSE)
 ```
 
-# 5. Fold-level Spearman’s r by prediction type (Supplementary Figure S7c)
+# 5. Fold-level Spearman’s r by prediction type (Figure 5b, Supplementary Figure S7c)
 
 ``` r
 metrics_spatial <- read.csv(file.path(results_dir, "spatial_LOPOCV_LCPsum_k1_summary.csv"))
@@ -313,7 +330,7 @@ fills <- c(Observed.north = "#1f78b4", Observed.south = "#e66101",
            Permuted.north = "#4A545E", Permuted.south = "#5A4F49")
 labels <- c(Observed.north = "RF-predicted North",      Observed.south = "RF-predicted South",
             Spatial.north  = "LCP-predicted North",     Spatial.south  = "LCP-predicted South",
-            Geodist.north  = "Geodist-predicted North", Geodist.south  = "Geodist-predicted South",
+            Geodist.north  = "Distance-only North",     Geodist.south  = "Distance-only South",
             Permuted.north = "Null-predicted North",    Permuted.south = "Null-predicted South")
 alphas <- c(Observed = 0.6, Spatial = 0.5, Geodist = 0.45, Permuted = 0.3)
 
@@ -350,52 +367,28 @@ p_all4
 ![](../figures/knitted_mds/09-comparison-figures-1.png)<!-- -->
 
 ``` r
-ggsave_if_new(file.path(fig_dir, "Fig_LOPOCV_obs_spatial_geodist_permuted.png"), p_all4,
+ggsave_if_new(file.path(fig_dir, "FigS7c_LOPOCV_Spearman_distributions.png"), p_all4,
               width = 7, height = 2.8, units = "in", dpi = 600, bg = "white")
-
-# observed, spatial and permuted
-p_obs_perm <- spearman_density_plot(c("Observed", "Spatial", "Permuted"),
-                                    "Fold-level LOPOCV Spearman by prediction type and cluster")
-p_obs_perm
-```
-
-![](../figures/knitted_mds/09-comparison-figures-2.png)<!-- -->
-
-``` r
-ggsave_if_new(file.path(fig_dir, "Fig_LOPOCV_obs_vs_permuted.png"), p_obs_perm,
-              width = 7, height = 2.8, units = "in", dpi = 600, bg = "white")
-
-# observed, spatial and distance-only
-p_geodist <- spearman_density_plot(c("Observed", "Spatial", "Geodist"),
-                                   "Fold-level LOPOCV Spearman with geodist-only baseline")
-p_geodist
-```
-
-![](../figures/knitted_mds/09-comparison-figures-3.png)<!-- -->
-
-``` r
-ggsave_if_new(file.path(fig_dir, "Fig_LOPOCV_obs_spatial_geodist_only.png"), p_geodist,
-              width = 7, height = 2.8, units = "in", dpi = 600)
 
 # full model vs distance-only
 rng <- range(filter(plot_df, method %in% c("Observed", "Geodist"))$spearman, na.rm = TRUE)
 pad <- max(diff(rng) * 0.05, 0.05)
 fills_fg  <- replace(fills, c("Geodist.north", "Geodist.south"), c("#4A545E", "#5A4F49"))
-labels_fg <- replace(labels, c("Observed.north", "Observed.south", "Geodist.north", "Geodist.south"),
-                     c("Full model North", "Full model South", "Distance-only North", "Distance-only South"))
+labels_fg <- replace(labels, c("Observed.north", "Observed.south"),
+                     c("Full model North", "Full model South"))
 p_full_vs_geodist <- spearman_density_plot(
   c("Observed", "Geodist"),
-  "Fold-level LOPOCV Spearman: full RF vs geodist-only baseline",
+  "Fold-level LOPOCV Spearman: full model vs distance-only baseline",
   fill_values = fills_fg, label_values = labels_fg,
   xlim = rng + c(-pad, pad)
 )
 p_full_vs_geodist
 ```
 
-![](../figures/knitted_mds/09-comparison-figures-4.png)<!-- -->
+![](../figures/knitted_mds/09-comparison-figures-2.png)<!-- -->
 
 ``` r
-ggsave_if_new(file.path(fig_dir, "Fig_LOPOCV_fullRF_vs_geodist_Spearman.png"), p_full_vs_geodist,
+ggsave_if_new(file.path(fig_dir, "Fig5b_LOPOCV_full_vs_distance_only.png"), p_full_vs_geodist,
               width = 6, height = 5, units = "in", dpi = 600, bg = "white")
 ```
 
@@ -464,7 +457,7 @@ perm_mean_diff <- replicate(n_perm_geodist, {
 
 paired_test <- data.frame(
   metric = "Spearman",
-  comparison = "Full RF LOPOCV vs geodist-only LOPOCV",
+  comparison = "Full RF LOPOCV vs distance-only LOPOCV",
   n_sites = nrow(paired),
   mean_full_RF = mean(paired$Spearman_obs, na.rm = TRUE),
   mean_geodist = mean(paired$Spearman_geodist, na.rm = TRUE),
@@ -475,8 +468,8 @@ paired_test <- data.frame(
 paired_test
 ```
 
-    ##     metric                            comparison n_sites mean_full_RF
-    ## 1 Spearman Full RF LOPOCV vs geodist-only LOPOCV      67    0.8730005
+    ##     metric                             comparison n_sites mean_full_RF
+    ## 1 Spearman Full RF LOPOCV vs distance-only LOPOCV      67    0.8730005
     ##   mean_geodist mean_difference empirical_p_one_sided n_permutations
     ## 1    0.6954173       0.1775832             9.999e-05          10000
 

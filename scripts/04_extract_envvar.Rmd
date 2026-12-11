@@ -1,5 +1,5 @@
 ---
-title: "04 Extract environmental variables along paths"
+title: "04 Extract environmental variables along least-cost paths"
 author: "Norah Saarman"
 date: "`r Sys.Date()`"
 output:
@@ -14,7 +14,7 @@ knit: (function(input, ...) {
   })
 ---
 
-```{r setup, include=FALSE}
+```{r 04-setup, include=FALSE}
 knitr::opts_chunk$set(
   echo = TRUE,
   # Saves PNGs to the root /figures folder
@@ -34,7 +34,6 @@ RStudio Configuration:
   - `data_dir/processed/LC_paths.shp` - least-cost paths between site pairs, from `03_least-cost-lakes.Rmd`
   - `data_dir/processed/UgandaBiovarsQuartersAllYears.tif` - standard bioclimatic variables BIO1–BIO19 (2008–2013 mean)
   - `data_dir/processed/UgandaBiovarsSeasonalAllYears.tif` - seasonal bioclimatic variables BIO8S–11S, BIO16S–19S, from `00_BIOCLIM_Uganda.R`
-  - `data_dir/forecasts/UgandaBiovarsFuture.tif`, `UgandaBiovarsSeasonalFuture.tif` - the same for RCP 4.5, 2041–2060
   - `data_dir/processed/altitude_1KMmedian_MERIT_UgandaClip.tif` - median elevation, 1 km (MERIT DEM)
   - `data_dir/processed/slope_1KMmedian_MERIT_UgandaClip.tif` - median slope, 1 km (MERIT DEM)
   - `data_dir/processed/river_kernel_density_3km.tif` - river + lake-edge density, 3 km bandwidth, from `02_prepare_rasters.Rmd`
@@ -44,10 +43,9 @@ RStudio Configuration:
 
 # Outputs
   - `../input/Gff_cse_envCostPaths.csv` - the model input: CSE table plus `pix_dist` (path length in pixels) and the mean, median and mode of each environmental layer along each least-cost path
-  - `data_dir/processed/env_stack.grd` (and `.tif`, `env_stack_layers.csv`) - current environmental stack, used for projection
-  - `data_dir/processed/env_stack_RCP4_5.grd` (and `.tif`, `env_stack_layers_RCP4_5.csv`) - RCP 4.5 stack, used for projection
+  - `data_dir/processed/env_stack.grd` (and `.tif`, `env_stack_layers.csv`) - environmental stack, used for projection
 
-All writing chunks are `eval = FALSE`: these files already exist, so knitting only builds the stacks in memory and plots them.
+**Knitting never recomputes or overwrites these files.** Building the stack (section 1) and extracting along the paths (section 2) are `eval = FALSE`; if run, every write stops if the file already exists. On knit, section 3 plots the saved stack and summarizes the saved model input table.
 
 # Setup
 ```{r 04-libraries, warning=FALSE, results=FALSE, message=FALSE}
@@ -94,11 +92,10 @@ load_bioclim <- function(quarters_file, seasonal_file) {
 }
 ```
 
-# 1. Current environmental stack
-```{r 04-rasters}
+# 1. Build the environmental stack (not run on knit)
+```{r 04-rasters, eval = FALSE}
 proc <- file.path(data_dir, "processed")
 
-# layers that are the same for current and future climate
 altitude   <- load_layer(file.path(proc, "altitude_1KMmedian_MERIT_UgandaClip.tif"), "alt")
 slope      <- load_layer(file.path(proc, "slope_1KMmedian_MERIT_UgandaClip.tif"), "slope")
 rivers     <- load_layer(file.path(proc, "river_kernel_density_3km.tif"), "riv_3km")
@@ -118,38 +115,18 @@ envstack <- stack(env, geo_dist)
 plot(envstack, maxnl = nlayers(envstack), axes = FALSE, box = FALSE, frame.plot = FALSE)
 ```
 
-Save the current stack (not run on knit).
+Save the stack (not run on knit; stops if the files exist).
 ```{r 04-write-envstack, eval = FALSE}
-writeRaster(envstack, file.path(proc, "env_stack.grd"), format = "raster", overwrite = FALSE)
-writeRaster(envstack, file.path(proc, "env_stack.tif"), format = "GTiff",  overwrite = FALSE)
+for (f in c("env_stack.grd", "env_stack.tif", "env_stack_layers.csv")) {
+  if (file.exists(file.path(proc, f))) stop("Exists, not overwritten: ", f)
+}
+writeRaster(envstack, file.path(proc, "env_stack.grd"), format = "raster")
+writeRaster(envstack, file.path(proc, "env_stack.tif"), format = "GTiff")
 write.csv(names(envstack), file.path(proc, "env_stack_layers.csv"))
 ```
 
-# 2. Future (RCP 4.5, 2041–2060) environmental stack
-Only the climate layers change. Uses separate object names so the extraction in section 3 always uses current climate.
-```{r 04-forecast-rasters}
-bioclim_future <- load_bioclim(file.path(data_dir, "forecasts", "UgandaBiovarsFuture.tif"),
-                               file.path(data_dir, "forecasts", "UgandaBiovarsSeasonalFuture.tif"))
-
-envstack_future <- stack(bioclim_future, altitude, slope, rivers, kernel, lakeRaster, geo_dist)
-
-# match extent and mask of the current stack
-envBase <- stack(file.path(proc, "env_stack.grd"))
-envstack_future <- crop(envstack_future, envBase)
-envstack_future <- mask(envstack_future, envBase)
-
-plot(envstack_future, maxnl = nlayers(envstack_future), axes = FALSE, box = FALSE, frame.plot = FALSE)
-```
-
-Save the future stack (not run on knit).
-```{r 04-write-envstack-future, eval = FALSE}
-writeRaster(envstack_future, file.path(proc, "env_stack_RCP4_5.grd"), format = "raster", overwrite = FALSE)
-writeRaster(envstack_future, file.path(proc, "env_stack_RCP4_5.tif"), format = "GTiff",  overwrite = FALSE)
-write.csv(names(envstack_future), file.path(proc, "env_stack_layers_RCP4_5.csv"))
-```
-
-# 3. Summarize environment along each least-cost path
-Mean, median and mode of each layer in `env` (current climate) along each path, plus path length (`pix_dist`, the number of 1-km pixels crossed). Not run on knit.
+# 2. Summarize environment along each least-cost path (not run on knit)
+Mean, median and mode of each layer in `env` along each path, plus path length (`pix_dist`, the number of 1-km pixels crossed). Not run on knit.
 ```{r 04-extract, eval = FALSE}
 lines_sf <- st_read(file.path(proc, "LC_paths.shp"), quiet = TRUE)
 lines_sldf <- as(lines_sf, "Spatial")
@@ -186,7 +163,21 @@ res <- cbind(G.table, pix_dist = pix_dist, env_summ)
 head(res)
 ```
 
-Save the model input table (not run on knit).
+Save the model input table (not run on knit; stops if the file exists).
 ```{r 04-write-table, eval = FALSE}
-write.csv(res, file.path(input_dir, "Gff_cse_envCostPaths.csv"), row.names = FALSE)
+table_file <- file.path(input_dir, "Gff_cse_envCostPaths.csv")
+if (file.exists(table_file)) stop("Exists, not overwritten: ", table_file)
+write.csv(res, table_file, row.names = FALSE)
+```
+
+# 3. Saved stack and model input table
+```{r 04-plot-saved, fig.width = 12, fig.height = 10}
+envstack <- stack(file.path(data_dir, "processed", "env_stack.grd"))
+names(envstack)
+plot(envstack, maxnl = nlayers(envstack), axes = FALSE, box = FALSE, frame.plot = FALSE)
+
+V.table <- read.csv(file.path(input_dir, "Gff_cse_envCostPaths.csv"))
+dim(V.table)                                     # 1,123 pairs (1,091 after removing 50-KB)
+sum(V.table$Var1 != "50-KB" & V.table$Var2 != "50-KB")
+summary(V.table[, c("CSEdistance", "pix_dist", grep("_mean$", names(V.table), value = TRUE))])
 ```

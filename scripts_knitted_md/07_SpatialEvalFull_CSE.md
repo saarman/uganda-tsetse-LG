@@ -1,7 +1,7 @@
 07 Spatial evaluation of predicted surfaces along least-cost paths
 ================
 Norah Saarman
-2026-12-10
+2026-12-11
 
 - [Overview](#overview)
 - [Inputs](#inputs)
@@ -59,9 +59,11 @@ MSE, RMSE and MAE use the calibrated predictions. Pearson and Spearman
 correlations use the raw predictions. All metrics are computed on knit
 from the saved pairwise predictions, in the same way for every analysis.
 
-**Knitting never overwrites results.** The evaluation runs (hours each)
-are `eval = FALSE`; knitting reads their saved pairwise outputs. A run
-stops rather than overwrite existing files.
+**Knitting never recomputes or overwrites results.** The evaluation runs
+(hours each) are `eval = FALSE`; knitting reads their saved pairwise
+outputs, computes the metrics (fast) and writes the summary tables and
+Fig. S5 only if they do not exist yet. A run stops rather than overwrite
+existing files.
 
 # Inputs
 
@@ -88,7 +90,11 @@ stops rather than overwrite existing files.
   results by projection scale
 - `lake_resistance_screening_LCPsum/eval_results_lake_{m}x.csv` -
   pairwise results by lake resistance
-- `Fig_S5_spatial_sensitivity.pdf` - Supplementary Figure S5
+- `TableS4_S6_spatial_eval_response_by_method.csv` - Tables S4 and S6
+  (response formulation × spatial summary)
+- `spatial_eval_final_nosamp_FSTlin.csv` - spatial evaluation of the
+  final, no-sampling-density and FST surfaces
+- `figures_pub/FigS5_spatial_sensitivity.pdf` - Supplementary Figure S5
 
 # Setup
 
@@ -239,6 +245,9 @@ calc_metrics <- function(obs, pred) {
   )
 }
 
+# write a summary table only if it does not exist yet
+write_if_new <- function(x, file) if (!file.exists(file)) write.csv(x, file, row.names = FALSE)
+
 # metrics for each prediction column of a pairwise table
 metrics_for <- function(d, methods, obs = "CSE") {
   bind_rows(lapply(methods, function(m) {
@@ -299,11 +308,13 @@ table_s4
     ## 9  0.3208087  0.36700354
 
 ``` r
-cols <- c("Raw CSE" = "#FF2DA0", "IBD residuals" = "#1bc8ea", "CSE per km" = "grey60")
+write_if_new(table_s4, file.path(results_dir, "TableS4_S6_spatial_eval_response_by_method.csv"))
+
+cols <- c("Raw CSE" = "grey15", "IBD residuals" = "grey50", "CSE per km" = "grey80")
 for (metric in c("RSQ", "Spearman")) {
   print(
     ggplot(table_s4, aes(x = method, y = .data[[metric]], fill = response)) +
-      geom_col(position = "dodge", alpha = 0.5) +
+      geom_col(position = "dodge") +
       scale_fill_manual(values = cols) +
       labs(x = "Spatial summary", y = metric, fill = "Response formulation") +
       theme_bw(base_size = 14) +
@@ -464,13 +475,16 @@ plot_s5()
 ![](../figures/knitted_mds/07-figure-s5-1.png)<!-- -->
 
 ``` r
-fig_file <- file.path(results_dir, "Fig_S5_spatial_sensitivity.pdf")
+fig_file <- file.path(results_dir, "figures_pub", "FigS5_spatial_sensitivity.pdf")
 if (!file.exists(fig_file)) {
   pdf(fig_file, width = 8, height = 5.5)
   plot_s5()
   dev.off()
 }
 ```
+
+    ## png 
+    ##   2
 
 # 4. Surfaces without sampling density, and from linearized FST
 
@@ -504,11 +518,12 @@ d_nosamp <- readRDS(file.path(results_dir, "spatial_eval_nosamp_predictions.rds"
 d_fst    <- readRDS(file.path(results_dir, "spatial_eval_FSTlin_predictions.rds"))
 d_fst$FST_lin <- fst$FST_lin[match(paste(d_fst$Var1, d_fst$Var2), paste(fst$site1, fst$site2))]
 
-bind_rows(
+new_surfaces <- bind_rows(
   data.frame(surface = "Final (CSE)",                 observed = "CSE",     metrics_for(d_raw,    "LCP_sum")),
   data.frame(surface = "Without sampling density",    observed = "CSE",     metrics_for(d_nosamp, "LCP_sum")),
   data.frame(surface = "Linearized FST",              observed = "FST_lin", metrics_for(d_fst,    "LCP_sum", obs = "FST_lin"))
 )
+new_surfaces
 ```
 
     ##                    surface observed  method    n       RSQ         MSE
@@ -519,3 +534,7 @@ bind_rows(
     ## 1 0.05581158 0.04540066 0.7847884 0.8037375
     ## 2 0.05497245 0.04491459 0.7920581 0.8067693
     ## 3 0.06899773 0.04794775 0.8152280 0.8580434
+
+``` r
+write_if_new(new_surfaces, file.path(results_dir, "spatial_eval_final_nosamp_FSTlin.csv"))
+```
